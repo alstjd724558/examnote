@@ -3,6 +3,10 @@ export const esc = (value) => String(value ?? "")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
   .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
+// **굵게** 표시만 살려서 렌더링한다. 나머지는 esc로 막는다.
+export const rich = (value) => esc(value)
+  .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+
 export const ico = (emoji) => `<span class="ico" aria-hidden="true">${emoji}</span>`;
 
 export function fmtBytes(bytes) {

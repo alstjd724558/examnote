@@ -52,7 +52,7 @@ class EmphasisExamExamplesTest(unittest.TestCase):
         self.assertIn("그 전략을 앞부분에 반영", prompt)
         self.assertIn("자료에 없는 내용을 지어내지 않는다", prompt)
         self.assertIn("헷갈리는 지점을 먼저 넣는다", prompt)
-        self.assertIn("답안 틀을 먼저 만든다", prompt)
+        self.assertIn("답안 틀을 먼저 만들고 비중을 높인다", prompt)
 
     def test_questions_prompt_prioritises_exam_examples(self):
         prompt = prompt_for("questions", make_project(),

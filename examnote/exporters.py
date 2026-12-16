@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import html
+import re
 import io
 
 
@@ -105,6 +106,10 @@ def anki_csv(project: dict) -> str:
     return out.getvalue()
 
 
+def _rich(text: str) -> str:
+    return re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", html.escape(text))
+
+
 def printable_html(project: dict) -> str:
     md = summary_markdown(project)
     body = []
@@ -120,20 +125,20 @@ def printable_html(project: dict) -> str:
                 rows.append([c.strip() for c in lines[i].strip("|").split("|")])
                 i += 1
             body.append("<table><tr>" + "".join(
-                f"<th>{html.escape(h)}</th>" for h in headers) + "</tr>" + "".join(
-                "<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in row) + "</tr>"
+                f"<th>{_rich(h)}</th>" for h in headers) + "</tr>" + "".join(
+                "<tr>" + "".join(f"<td>{_rich(c)}</td>" for c in row) + "</tr>"
                 for row in rows) + "</table>")
             continue
         if line.startswith("# "):
-            body.append(f"<h1>{html.escape(line[2:])}</h1>")
+            body.append(f"<h1>{_rich(line[2:])}</h1>")
         elif line.startswith("## "):
-            body.append(f"<h2>{html.escape(line[3:])}</h2>")
+            body.append(f"<h2>{_rich(line[3:])}</h2>")
         elif line.startswith("### "):
-            body.append(f"<h3>{html.escape(line[4:])}</h3>")
+            body.append(f"<h3>{_rich(line[4:])}</h3>")
         elif line.startswith("- "):
-            body.append(f"<p class='li'>· {html.escape(line[2:])}</p>")
+            body.append(f"<p class='li'>· {_rich(line[2:])}</p>")
         elif line.strip():
-            body.append(f"<p>{html.escape(line)}</p>")
+            body.append(f"<p>{_rich(line)}</p>")
         i += 1
     return (
         "<!doctype html><html lang='ko'><head><meta charset='utf-8'>"

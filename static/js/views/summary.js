@@ -4,7 +4,7 @@ import { runAiWithToast } from "../ai.js";
 import { printSummary } from "../exporters.js";
 import { current, saveSoon, state } from "../state.js";
 import { bindSeg, emptyState, importanceChip, loading, segControl } from "../ui.js";
-import { esc, ico, summaryTitle, toast } from "../utils.js";
+import { esc, ico, rich, summaryTitle, toast } from "../utils.js";
 
 const QUICK = [
   ["개념별로", "개념별로 더 자세히 나눠줘. 개념마다 정의와 핵심, 한 줄 암기를 넣어줘."],
@@ -115,7 +115,7 @@ function fullView(project, summary) {
   return `
     ${summary.strategy ? `<section class="card">
       <h2>${ico("🎯")} 공략법</h2>
-      <p>${esc(summary.strategy)}</p>
+      <p>${rich(summary.strategy)}</p>
       <div class="bar" style="margin-top:12px"><i style="width:${concepts.length ? Math.round(masteredCount / concepts.length * 100) : 0}%"></i></div>
     </section>` : ""}
     ${concepts.map((c, i) => conceptCard(project, c, i)).join("")}
@@ -159,8 +159,8 @@ function confusingHtml(summary) {
       <h3>${esc(point.title)}
         ${(point.concepts || []).map((name) => `<span class="chip">${esc(name)}</span>`).join("")}
       </h3>
-      ${point.detail ? `<p class="def">${esc(point.detail)}</p>` : ""}
-      ${point.tip ? `<p class="kv"><b>구분 요령</b> ${esc(point.tip)}</p>` : ""}
+      ${point.detail ? `<p class="def">${rich(point.detail)}</p>` : ""}
+      ${point.tip ? `<p class="kv"><b>구분 요령</b> ${rich(point.tip)}</p>` : ""}
     </article>`).join("");
 }
 
@@ -169,9 +169,9 @@ function tablesHtml(summary) {
     <section class="card">
       <h2>${ico("📊")} ${esc(table.title)}</h2>
       <div class="table-scroll"><table class="compare">
-        <tr>${(table.headers || []).map((h) => `<th>${esc(h)}</th>`).join("")}</tr>
+        <tr>${(table.headers || []).map((h) => `<th>${rich(h)}</th>`).join("")}</tr>
         ${(table.rows || []).map((row) =>
-          `<tr>${row.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("")}
+          `<tr>${row.map((cell) => `<td>${rich(cell)}</td>`).join("")}</tr>`).join("")}
       </table></div>
     </section>`).join("");
 }
@@ -180,9 +180,9 @@ function essaysHtml(summary) {
   return (summary.essay_outlines || []).map((essay) => `
     <section class="card">
       <h2>${ico("✍️")} 서술형 답안 틀 · ${esc(essay.topic)}</h2>
-      <p class="kv"><b>주장</b> ${esc(essay.thesis)}</p>
-      ${(essay.points || []).map((point) => `<p class="kv"><b>근거</b> ${esc(point)}</p>`).join("")}
-      <p class="kv"><b>마무리</b> ${esc(essay.conclusion)}</p>
+      <p class="kv"><b>주장</b> ${rich(essay.thesis)}</p>
+      ${(essay.points || []).map((point) => `<p class="kv"><b>근거</b> ${rich(point)}</p>`).join("")}
+      <p class="kv"><b>마무리</b> ${rich(essay.conclusion)}</p>
     </section>`).join("");
 }
 
@@ -190,13 +190,13 @@ function checklistHtml(summary) {
   if (!(summary.checklist || []).length) return "";
   return `<section class="card">
     <h2>${ico("✅")} 시험 전날 확인</h2>
-    ${summary.checklist.map((item) => `<p class="kv">· ${esc(item)}</p>`).join("")}
+    ${summary.checklist.map((item) => `<p class="kv">· ${rich(item)}</p>`).join("")}
   </section>`;
 }
 
 function conceptCard(project, c, index) {
   const done = Boolean(project.mastered?.[c.name]);
-  const kv = (label, value) => value ? `<p class="kv"><b>${label}</b> ${esc(value)}</p>` : "";
+  const kv = (label, value) => value ? `<p class="kv"><b>${label}</b> ${rich(value)}</p>` : "";
   return `<article class="concept ${done ? "done" : ""}" id="concept-${index}">
     <h3>${esc(c.name)} ${importanceChip(c.importance)}
       ${c.emphasis_evidence ? `<span class="chip solid">강조</span>` : ""}
@@ -204,8 +204,8 @@ function conceptCard(project, c, index) {
       <button type="button" class="btn small ${done ? "" : "soft"}" data-mastered="${esc(c.name)}">
         ${done ? "외웠음 ✓" : "외웠으면 누르기"}</button>
     </h3>
-    <p class="def">${esc(c.definition)}</p>
-    ${(c.core || []).length ? `<ul>${c.core.map((item) => `<li>${esc(item)}</li>`).join("")}</ul>` : ""}
+    <p class="def">${rich(c.definition)}</p>
+    ${(c.core || []).length ? `<ul>${c.core.map((item) => `<li>${rich(item)}</li>`).join("")}</ul>` : ""}
     ${kv("왜 중요한가", c.why)}
     ${kv("강조 근거", c.emphasis_evidence)}
     ${kv("헷갈리는 지점", c.trap)}

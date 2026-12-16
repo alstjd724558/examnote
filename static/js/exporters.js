@@ -62,6 +62,7 @@ export function questionsMarkdown(project, withAnswers = true) {
 const csvCell = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
 const escHtml = (value) => String(value ?? "").replaceAll("&", "&amp;")
   .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const richHtml = (value) => escHtml(value).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
 
 export function ankiCsv(project) {
   const rows = [];
@@ -83,49 +84,49 @@ export function printableHtml(project) {
   const s = project.summary || {};
   const parts = [`<h1>${escHtml(summaryTitle(project))}</h1>`];
   if (project.meta?.exam_date) parts.push(`<p class="meta">시험일 ${escHtml(project.meta.exam_date)}</p>`);
-  if (s.strategy) parts.push(`<h2>공략법</h2><p>${escHtml(s.strategy)}</p>`);
+  if (s.strategy) parts.push(`<h2>공략법</h2><p>${richHtml(s.strategy)}</p>`);
   parts.push("<h2>개념별 정리</h2>");
   for (const c of s.concepts || []) {
     parts.push(`<section class="concept"><h3>${escHtml(c.name)}`
       + `${c.emphasis_evidence ? " ★" : ""} <span class="imp">중요도 ${escHtml(c.importance || "")}</span></h3>`);
-    if (c.definition) parts.push(`<p>${escHtml(c.definition)}</p>`);
+    if (c.definition) parts.push(`<p>${richHtml(c.definition)}</p>`);
     if (c.core?.length) {
-      parts.push(`<ul>${c.core.map((item) => `<li>${escHtml(item)}</li>`).join("")}</ul>`);
+      parts.push(`<ul>${c.core.map((item) => `<li>${richHtml(item)}</li>`).join("")}</ul>`);
     }
     for (const [label, key] of [["왜 중요한가", "why"], ["강조 근거", "emphasis_evidence"],
       ["헷갈리는 지점", "trap"], ["출제 형태", "likely_form"], ["한 줄 암기", "memory_line"],
       ["확인 질문", "self_check"], ["출처", "source"]]) {
-      if (c[key]) parts.push(`<p class="kv"><b>${label}</b> ${escHtml(c[key])}</p>`);
+      if (c[key]) parts.push(`<p class="kv"><b>${label}</b> ${richHtml(c[key])}</p>`);
     }
     parts.push("</section>");
   }
   for (const t of s.tables || []) {
     parts.push(`<h2>${escHtml(t.title)}</h2>`);
     if (t.headers?.length) {
-      parts.push("<table><tr>" + t.headers.map((h) => `<th>${escHtml(h)}</th>`).join("") + "</tr>"
+      parts.push("<table><tr>" + t.headers.map((h) => `<th>${richHtml(h)}</th>`).join("") + "</tr>"
         + (t.rows || []).map((row) =>
-          "<tr>" + row.map((cell) => `<td>${escHtml(cell)}</td>`).join("") + "</tr>").join("")
+          "<tr>" + row.map((cell) => `<td>${richHtml(cell)}</td>`).join("") + "</tr>").join("")
         + "</table>");
     }
   }
   for (const e of s.essay_outlines || []) {
     parts.push(`<h2>서술형 답안 틀: ${escHtml(e.topic)}</h2>`,
-      `<p class="kv"><b>주장</b> ${escHtml(e.thesis)}</p>`,
-      ...(e.points || []).map((point) => `<p class="kv"><b>근거</b> ${escHtml(point)}</p>`),
-      `<p class="kv"><b>마무리</b> ${escHtml(e.conclusion)}</p>`);
+      `<p class="kv"><b>주장</b> ${richHtml(e.thesis)}</p>`,
+      ...(e.points || []).map((point) => `<p class="kv"><b>근거</b> ${richHtml(point)}</p>`),
+      `<p class="kv"><b>마무리</b> ${richHtml(e.conclusion)}</p>`);
   }
   if (s.confusing_points?.length) {
     parts.push("<h2>헷갈리는 포인트</h2>");
     for (const item of s.confusing_points) {
       parts.push(`<section class="concept"><h3>${escHtml(item.title)}</h3>`);
-      if (item.detail) parts.push(`<p>${escHtml(item.detail)}</p>`);
-      if (item.tip) parts.push(`<p class="kv"><b>구분 요령</b> ${escHtml(item.tip)}</p>`);
+      if (item.detail) parts.push(`<p>${richHtml(item.detail)}</p>`);
+      if (item.tip) parts.push(`<p class="kv"><b>구분 요령</b> ${richHtml(item.tip)}</p>`);
       parts.push("</section>");
     }
   }
   if (s.checklist?.length) {
     parts.push("<h2>시험 전날 확인</h2>",
-      ...s.checklist.map((item) => `<p class="kv">☐ ${escHtml(item)}</p>`));
+      ...s.checklist.map((item) => `<p class="kv">☐ ${richHtml(item)}</p>`));
   }
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
