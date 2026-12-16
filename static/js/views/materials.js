@@ -1,12 +1,11 @@
-// 자료 넣기 화면. 과목 이름, 자료 올리기(하나로 통합), 강조 포인트, 바로 녹음.
+// 자료 탭. 딱 세 가지: 업로드(통합), 강조, 문제예시. 과목 이름은 선택용으로 최소 유지.
 // 업로드하면 정리본·개념·문제가 한꺼번에 바로 만들어진다.
 import { post, uploadFile } from "../api.js";
 import { runAiWithToast } from "../ai.js";
 import { current, saveNow, saveSoon, state } from "../state.js";
 import { field, loading, textArea, textInput } from "../ui.js";
-import { esc, fmtBytes, ico, toast } from "../utils.js";
+import { defaultQtype, esc, fmtBytes, ico, toast } from "../utils.js";
 
-const CATEGORIES = ["강의자료", "교재", "기출", "과제", "녹음", "필기", "기타"];
 const KIND_ICON = { pdf: "📄", audio: "🎙️", image: "🖼️", text: "📝" };
 
 export function renderMaterials(root, rerender) {
@@ -34,15 +33,22 @@ export function renderMaterials(root, rerender) {
     </section>
 
     <section class="card">
-      <h2>${ico("⭐")} 강조 포인트</h2>
-      ${field("교수가 강조한 것", textArea("emphasis", m.emphasis, "예: 백석의 방언 사용은 꼭 나온다고 함. 안 나오는 범위가 있으면 같이 적어 주십시오.", 3))}
+      <h2>${ico("⭐")} 강조</h2>
+      ${field("강조", textArea("emphasis", m.emphasis,
+        "예: 백석의 방언 사용은 꼭 나온다고 함. 안 나오는 범위가 있으면 같이 적어 주십시오.", 3))}
+    </section>
+
+    <section class="card">
+      <h2>${ico("📋")} 문제예시</h2>
+      ${field("문제예시", textArea("exam_info", m.exam_info || "",
+        "에브리타임 시험 정보를 그대로 붙여 넣으십시오. 시험 전략, 문제 유형, 문제 예시를 적어 주면 그 부분을 강조합니다.", 5))}
     </section>
 
     <section class="card">
       <h2>${ico("✨")} 만들기</h2>
       <p class="muted small" style="margin-bottom:12px">
         ${state.settings.has_key
-          ? "넣은 자료와 강조 포인트를 보고 정리본, 개념 모아보기, 퀴즈 문제를 한꺼번에 만듭니다. 자료를 처음 올리면 바로 만들어집니다."
+          ? "넣은 자료와 강조, 문제예시를 보고 정리본, 개념 모아보기, 퀴즈 문제를 한꺼번에 만듭니다. 자료를 처음 올리면 바로 만들어집니다."
           : "API 키가 아직 없습니다. 설정에서 키를 넣거나, 샘플로 화면부터 보십시오."}
       </p>
       <div id="make-status"></div>
@@ -81,18 +87,6 @@ export function renderMaterials(root, rerender) {
   };
   wireDrop("drop-files", "file-input");
 
-  root.querySelectorAll("[data-file-category]").forEach((select) => {
-    select.addEventListener("change", () => {
-      const file = project.files.find((f) => f.id === select.dataset.fileCategory);
-      if (file) { file.category = select.value; saveSoon(); }
-    });
-  });
-  root.querySelectorAll("[data-file-priority]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const file = project.files.find((f) => f.id === button.dataset.filePriority);
-      if (file) { file.priority = !file.priority; saveSoon(); rerender(); }
-    });
-  });
   root.querySelectorAll("[data-file-delete]").forEach((button) => {
     button.addEventListener("click", async () => {
       if (!confirm("이 자료를 지우겠습니까?")) return;
@@ -137,7 +131,7 @@ export function renderMaterials(root, rerender) {
     buttons.forEach((b) => { b.disabled = true; });
     status.innerHTML = loading("자료를 읽고 정리본과 문제를 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
     const result = await runAiWithToast("build_all",
-      { demo, difficulty: "보통", count: 10, qtype: "혼합형" },
+      { demo, difficulty: "보통", count: 10, qtype: defaultQtype(current().meta.exam_info) },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
     buttons.forEach((b) => { b.disabled = false; });
@@ -149,8 +143,6 @@ export function renderMaterials(root, rerender) {
 }
 
 function fileRow(project, file) {
-  const options = CATEGORIES.map((c) =>
-    `<option value="${c}" ${c === file.category ? "selected" : ""}>${c}</option>`).join("");
   const transcript = file.kind === "audio"
     ? (project.transcripts?.[file.id] || null) : null;
   return `<div class="file-block">
@@ -162,9 +154,6 @@ function fileRow(project, file) {
     <div class="row">
       ${file.kind === "audio" && !transcript
         ? `<button type="button" class="btn small soft" data-transcribe="${esc(file.id)}">전사 보기</button>` : ""}
-      <select data-file-category="${esc(file.id)}" aria-label="자료 종류">${options}</select>
-      <button type="button" class="btn small ${file.priority ? "" : "ghost"}" data-file-priority="${esc(file.id)}">
-        ${file.priority ? "꼭 반영" : "반영"}</button>
       <button type="button" class="icon-btn" data-file-delete="${esc(file.id)}" aria-label="지우기">${ico("🗑️")}</button>
     </div>
   </div>
@@ -210,7 +199,7 @@ async function uploadMany(root, rerender, files) {
   if (!project.summary) {
     status.innerHTML = loading("정리본과 문제를 바로 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
     const result = await runAiWithToast("build_all",
-      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: "혼합형" },
+      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: defaultQtype(current().meta.exam_info) },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
     if (result) { state.view = "summary"; rerender(); return; }

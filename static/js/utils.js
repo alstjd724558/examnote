@@ -45,3 +45,13 @@ export function toast(message, isError = false) {
 export function normalizeAnswer(text) {
   return String(text ?? "").trim().toLowerCase().replace(/[\s.,!?·]/g, "");
 }
+
+// 문제예시(에브리타임 시험 정보)에 적힌 문제 유형으로 기본 유형을 정한다.
+export function defaultQtype(examInfo) {
+  const text = String(examInfo || "");
+  if (text.includes("논술")) return "논술형";
+  if (text.includes("서술")) return "서술형";
+  if (text.includes("단답")) return "단답형";
+  if (text.includes("객관식")) return "개념 문제";
+  return "혼합형";
+}

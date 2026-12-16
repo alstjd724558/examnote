@@ -7,6 +7,12 @@ COMMON_RULES = """규칙:
 - 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
 - 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
 - 교수 강조 포인트는 가장 무겁게 반영한다. 강조 포인트에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
+- 강조 칸과 문제예시 칸을 구분해서 읽는다.
+  문제예시는 에브리타임 등에서 본 시험 정보(시험 전략, 문제 유형, 문제 예시 목록)다.
+  문제 예시에 나온 주제는 자료 안에서 우선 다루고 강하게 강조한다.
+  문제 유형(논술형 등)이 적혀 있으면 출제 형태와 답안 틀에 반영하고,
+  시험 전략 문구는 정리본 앞부분 전략과 체크에 반영한다.
+  단, 자료에 없는 내용을 지어내지 않는다. 자료 안에서 해당 주제를 강조하는 방식으로만 반영한다.
 - 한국어로 쓴다. 번역투를 피하고 짧고 분명하게 쓴다.
 - 출력은 요구한 JSON 형식만 낸다. 설명 문장을 JSON 밖에 붙이지 않는다."""
 
@@ -14,7 +20,8 @@ COMMON_RULES = """규칙:
 def _meta_block(project: dict) -> str:
     m = project.get("meta", {})
     rows = [
-        ("과목", m.get("subject")), ("교수 강조 포인트", m.get("emphasis")),
+        ("과목", m.get("subject")), ("강조", m.get("emphasis")),
+        ("문제예시(에브리타임 시험 정보)", m.get("exam_info")),
     ]
     lines = [f"- {k}: {v}" for k, v in rows if str(v or "").strip()]
     return "\n".join(lines) or "- (입력 없음)"
@@ -31,7 +38,7 @@ def _files_block(project: dict) -> str:
 def summary_prompt(project: dict) -> str:
     return f"""대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 {_meta_block(project)}
 
 [첨부 자료]
@@ -39,15 +46,20 @@ def summary_prompt(project: dict) -> str:
 
 할 일:
 1. strategy: 남은 기간에 무엇을 먼저 볼지, 시험 형식에 맞춘 공략법을 쓴다.
+   문제예시에 시험 전략이 적혀 있으면 그 전략을 앞부분에 반영한다.
 2. concepts: 핵심 개념을 빠짐없이 개념별로 나눈다. importance는 "상/중/하" 중 하나.
    각 개념에 정의, 핵심(core 목록), 왜 중요한지(why), 교수 강조 근거(emphasis_evidence),
    헷갈리는 지점(trap), 관련 개념(related), 나올 법한 출제 형태(likely_form),
    한 줄 암기(memory_line), 스스로 확인할 질문(self_check), 출처(source)를 넣는다.
    강조 포인트와 녹음에서 반복된 개념은 importance를 "상"으로 둔다.
+   문제예시에 나온 주제의 개념은 맨 앞에 두고 importance를 "상"으로 하며,
+   likely_form에는 문제예시에 적힌 문제 유형을 반영한다.
 3. tables: 비교하면 외워지는 개념 쌍이나 분류를 표로 만든다. 없으면 빈 목록.
 4. essay_outlines: 서술형이 나올 법한 주제마다 주장, 근거 목록, 마무리를 쓴다.
-5. checklist: 시험 전날 확인할 목록을 쓴다.
+   문제예시에 서술형·논술형과 문제 예시가 있으면 그 주제로 답안 틀을 먼저 만든다.
+5. checklist: 시험 전날 확인할 목록을 쓴다. 문제예시의 시험 전략이 있으면 반영한다.
 6. confusing_points: 자주 틀리는 구분, 함정, 비슷한 개념의 차이를 모은다.
+   문제예시에 나온 주제와 헷갈리는 지점을 먼저 넣는다.
    각 항목에 title(무엇과 무엇을 헷갈리는지), detail(차이와 왜 헷갈리는지),
    concepts(관련 개념 이름 목록), tip(구분하는 요령 한 줄)을 넣는다.
 
@@ -68,7 +80,7 @@ def questions_prompt(project: dict, options: dict) -> str:
     focus = options.get("focus") or ""
     return f"""대학교 시험 대비 문제은행을 만든다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 {_meta_block(project)}
 
 [개념 목록]
@@ -98,6 +110,8 @@ def questions_prompt(project: dict, options: dict) -> str:
 - 단답형: 단답(answer에 핵심 답을 짧게) 중심으로, 빈칸을 조금 섞어도 된다.
 choices는 객관식이 아니면 빈 목록. type에는 실제 유형(객관식/단답/빈칸/참거짓/서술형/논술형)을 적는다.
 
+문제예시에 문제 예시 주제가 있으면 그 주제로 문제를 우선 출제하고,
+문제 유형이 적혀 있으면 고른 유형 안에서 그 유형의 비중을 높인다.
 각 문제에 concept(개념 이름), type, difficulty, question, choices, answer,
 explanation(왜 그 답인지), source(근거 자료와 위치)를 넣는다.
 정답이 하나로 정해지는지 스스로 검산한 뒤 낸다.
@@ -108,7 +122,7 @@ explanation(왜 그 답인지), source(근거 자료와 위치)를 넣는다.
 def transcribe_prompt(project: dict, file_name: str) -> str:
     return f"""강의 녹음을 전사한다. 파일 이름은 {file_name}이다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 {_meta_block(project)}
 
 할 일:
@@ -128,7 +142,7 @@ def reshape_prompt(project: dict, options: dict) -> str:
     summary = project.get("summary") or {}
     return f"""이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 {_meta_block(project)}
 
 [지금 정리본]
@@ -168,7 +182,7 @@ def grade_essay_prompt(project: dict, options: dict) -> str:
 - 짧아도 핵심과 근거가 다 있으면 높게 준다."""
     return f"""{kind} 답안을 채점한다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 {_meta_block(project)}
 
 [문제]
@@ -204,7 +218,7 @@ def plan_prompt(project: dict, options: dict) -> str:
     ) or "- (개념 정리 없음)"
     return f"""시험까지 남은 기간의 공부 계획을 짠다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 {_meta_block(project)}
 
 [개념 목록]

@@ -191,12 +191,14 @@ class SimpleFlowUiTest(unittest.TestCase):
 
     def test_materials_simple_and_builds_all(self):
         materials = self.read("static/js/views/materials.js")
-        for label in ("과목 이름", "자료 올리기", "강조 포인트", "지금 바로 녹음하기",
-                      "전사 펼쳐 보기"):
+        for label in ("과목 이름", "자료 올리기", "강조", "문제예시",
+                      "지금 바로 녹음하기", "전사 펼쳐 보기"):
             self.assertIn(label, materials)
         self.assertIn('"build_all"', materials)
         # 시험 정보 입력 칸은 과목 이름만 남기고 전부 뺐다.
-        for gone in ("시험 정보", "교수 이름", "시험 종류", "오픈북", "시험일",
+        # 에브리타임 시험 정보는 문제예시 칸에 적는다.
+        self.assertIn('textArea("exam_info"', materials)
+        for gone in ("교수 이름", "시험 종류", "오픈북", "시험일",
                      "시험 시간", "하루 공부 시간", "제외 범위", "내 약점",
                      "추가 메모", "수업 PDF 넣기", "강의 녹음 넣기"):
             self.assertNotIn(gone, materials)
@@ -211,15 +213,16 @@ class SimpleFlowUiTest(unittest.TestCase):
         self.assertIn('id="drop-files"', materials)
         for ext in (".pdf", ".png", ".txt", ".csv", "audio/*", ".m4a", ".mp3"):
             self.assertIn(ext, materials)
-        # 순서: 과목 이름 → 자료 올리기 → 강조 포인트 → 만들기
+        # 순서: 과목 이름 → 자료 올리기 → 강조 → 문제예시 → 만들기
         order = [materials.index(label) for label in
-                 ("과목 이름", "자료 올리기", "강조 포인트", "만들기")]
+                 ('field("과목 이름"', "자료 올리기</h2>", "강조</h2>",
+                  "문제예시</h2>", "만들기</h2>")]
         self.assertEqual(order, sorted(order))
 
     def test_prompts_use_subject_and_emphasis_only(self):
         for path in ("static/js/prompts.js", "examnote/prompts.py"):
             prompts = self.read(path)
-            self.assertIn("[과목과 강조 포인트]", prompts)
+            self.assertIn("[과목, 강조와 문제예시]", prompts)
             self.assertNotIn("[시험 정보]", prompts)
             for gone in ("m.professor", "m.exam_date", "m.hours_per_day",
                          'm.get("professor")', 'm.get("exam_date")',

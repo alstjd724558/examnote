@@ -22,7 +22,7 @@ export function newProject(subject = "") {
     meta: {
       subject, professor: "", exam_type: "기말고사", exam_date: "", exam_time: "",
       scope: "", format: "", open_book: "아님", target: "", hours_per_day: "",
-      emphasis: "", excluded: "", weakness: "", notes: "",
+      emphasis: "", exam_info: "", excluded: "", weakness: "", notes: "",
     },
     files: [], summary: null, summary_prev: null, questions: [], attempts: {}, mastered: {},
     transcript: null, transcripts: {}, plan: null, plan_done: {},

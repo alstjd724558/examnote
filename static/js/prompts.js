@@ -3,13 +3,20 @@ const RULES = `규칙:
 - 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
 - 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
 - 교수 강조 포인트는 가장 무겁게 반영한다. 강조 포인트에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
+- 강조 칸과 문제예시 칸을 구분해서 읽는다.
+  문제예시는 에브리타임 등에서 본 시험 정보(시험 전략, 문제 유형, 문제 예시 목록)다.
+  문제 예시에 나온 주제는 자료 안에서 우선 다루고 강하게 강조한다.
+  문제 유형(논술형 등)이 적혀 있으면 출제 형태와 답안 틀에 반영하고,
+  시험 전략 문구는 정리본 앞부분 전략과 체크에 반영한다.
+  단, 자료에 없는 내용을 지어내지 않는다. 자료 안에서 해당 주제를 강조하는 방식으로만 반영한다.
 - 한국어로 쓴다. 번역투를 피하고 짧고 분명하게 쓴다.
 - 출력은 요구한 JSON 형식만 낸다.`;
 
 function metaBlock(project) {
   const m = project.meta || {};
   const rows = [
-    ["과목", m.subject], ["교수 강조 포인트", m.emphasis],
+    ["과목", m.subject], ["강조", m.emphasis],
+    ["문제예시(에브리타임 시험 정보)", m.exam_info],
   ];
   return rows.filter(([, v]) => String(v || "").trim())
     .map(([k, v]) => `- ${k}: ${v}`).join("\n") || "- (입력 없음)";
@@ -25,7 +32,7 @@ export function promptFor(action, project, options = {}, fileName = "") {
   if (action === "summary") {
     return `대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 ${metaBlock(project)}
 
 [첨부 자료]
@@ -33,13 +40,18 @@ ${filesBlock(project)}
 
 할 일:
 1. strategy: 남은 기간에 무엇을 먼저 볼지, 시험 형식에 맞춘 공략법을 쓴다.
+   문제예시에 시험 전략이 적혀 있으면 그 전략을 앞부분에 반영한다.
 2. concepts: 핵심 개념을 개념별로 나눈다. importance는 "상/중/하".
+   문제예시에 나온 주제의 개념은 맨 앞에 두고 importance를 "상"으로 하며,
+   likely_form에는 문제예시에 적힌 문제 유형을 반영한다.
    각 개념에 name, importance, definition, core(목록), why, emphasis_evidence,
    trap, related(목록), likely_form, memory_line, self_check, source를 넣는다.
 3. tables: 비교표 목록. 각 표는 title, headers, rows.
 4. essay_outlines: topic, thesis, points, conclusion.
-5. checklist: 시험 전날 확인할 목록.
+   문제예시에 서술형·논술형과 문제 예시가 있으면 그 주제로 답안 틀을 먼저 만든다.
+5. checklist: 시험 전날 확인할 목록. 문제예시의 시험 전략이 있으면 반영한다.
 6. confusing_points: 자주 틀리는 구분, 함정, 비슷한 개념의 차이.
+   문제예시에 나온 주제와 헷갈리는 지점을 먼저 넣는다.
    각 항목 title, detail, concepts(목록), tip(구분 요령 한 줄).
 
 ${RULES}`;
@@ -50,7 +62,7 @@ ${RULES}`;
       || "- (개념 정리 없음)";
     return `대학교 시험 대비 문제은행을 만든다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 ${metaBlock(project)}
 
 [개념 목록]
@@ -69,6 +81,8 @@ type에는 실제 유형(객관식/단답/빈칸/참거짓/서술형/논술형)�
 - 논술형: 여러 문단으로 주장+근거를 펼치는 긴 답. 찬반·비교·평가 물음. answer는 주장-근거-마무리 뼈대,
   explanation은 채점 기준(논리 구성, 근거 충분함, 개념 정확도).
 - 단답형: 단답(answer 핵심 답) 중심, 빈칸 조금 섞어도 된다. 빈칸은 "____", 참거짓 answer는 "참"/"거짓".
+문제예시에 문제 예시 주제가 있으면 그 주제로 문제를 우선 출제하고,
+문제 유형이 적혀 있으면 고른 유형 안에서 그 유형의 비중을 높인다.
 정답이 하나로 정해지는지 검산한 뒤 낸다. 결과는 {"questions":[...]} 형식.
 
 ${RULES}`;
@@ -76,7 +90,7 @@ ${RULES}`;
   if (action === "transcribe") {
     return `강의 녹음을 전사한다. 파일 이름은 ${fileName}이다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 ${metaBlock(project)}
 
 1. segments: time("12:34"), text, emphasis(교수가 중요하다고 하거나 반복하거나 시험을 언급하면 true), note.
@@ -89,7 +103,7 @@ ${RULES}`;
   if (action === "reshape") {
     return `이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 ${metaBlock(project)}
 
 [지금 정리본]
@@ -115,7 +129,7 @@ ${RULES}`;
       : `서술형 채점 기준: 핵심 개념 정확도와 근거가 중심. 짧아도 핵심과 근거가 다 있으면 높게 준다.`;
     return `${isArgument ? "논술형" : "서술형"} 답안을 채점한다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 ${metaBlock(project)}
 
 [문제]
@@ -144,7 +158,7 @@ ${RULES}`;
       .filter((a) => a && a.correct === false).length;
     return `시험까지 남은 기간의 공부 계획을 짠다.
 
-[과목과 강조 포인트]
+[과목, 강조와 문제예시]
 ${metaBlock(project)}
 
 [개념 목록]
