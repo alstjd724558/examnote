@@ -1,5 +1,5 @@
 // 화면 파일만 기억한다. 자료와 API 응답은 기억하지 않는다.
-const CACHE = "examnote-v12";
+const CACHE = "examnote-v13";
 const FILES = [
   "./", "./index.html", "./manifest.webmanifest", "./icon.svg",
   "./css/palette.css", "./css/base.css", "./css/layout.css",
