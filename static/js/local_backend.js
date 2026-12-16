@@ -302,7 +302,7 @@ async function runAi(project, action, options) {
     save(PROJECTS_KEY, all);
     const questions = await runAi(fresh, "questions", {
       ...options, count: options.count || 10,
-      difficulty: options.difficulty || "보통", qtype: options.qtype || "혼합",
+      difficulty: options.difficulty || "보통", qtype: options.qtype || "혼합형",
     });
     return { result: { summary: summary.result,
                        questions: questions.result.questions,

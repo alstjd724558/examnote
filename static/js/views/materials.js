@@ -161,7 +161,7 @@ export function renderMaterials(root, rerender) {
     buttons.forEach((b) => { b.disabled = true; });
     status.innerHTML = loading("자료를 읽고 정리본과 문제를 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
     const result = await runAiWithToast("build_all",
-      { demo, difficulty: "보통", count: 10, qtype: "혼합" },
+      { demo, difficulty: "보통", count: 10, qtype: "혼합형" },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
     buttons.forEach((b) => { b.disabled = false; });
@@ -234,7 +234,7 @@ async function uploadMany(root, rerender, files) {
   if (!project.summary) {
     status.innerHTML = loading("정리본과 문제를 바로 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
     const result = await runAiWithToast("build_all",
-      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: "혼합" },
+      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: "혼합형" },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
     if (result) { state.view = "summary"; rerender(); return; }

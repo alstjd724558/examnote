@@ -199,7 +199,7 @@ class AiService:
         question_options = {**options,
                             "count": options.get("count") or 10,
                             "difficulty": options.get("difficulty") or "보통",
-                            "qtype": options.get("qtype") or "혼합"}
+                            "qtype": options.get("qtype") or "혼합형"}
         questions = self.run(project, "questions", question_options)
         return {"summary": summary, "questions": questions.get("questions", []),
                 "total": questions.get("total", len(project.get("questions", [])))}

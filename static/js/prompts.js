@@ -62,13 +62,17 @@ ${concepts}
 
 - 개수: ${options.count || 10}개
 - 난이도: ${options.difficulty || "보통"} (쉬움=정의, 보통=구분·예시, 어려움=비교·사례 적용, 교수 스타일=강조 포인트와 기출 형식)
-- 유형: ${options.qtype || "혼합"}
+- 유형: ${{ "혼합": "혼합형", "객관식": "개념 문제" }[options.qtype] || options.qtype || "혼합형"} (고른 유형대로만 만든다)
 - 집중할 개념: ${options.focus || "전체에서 골고루"}
 
 각 문제에 concept, type, difficulty, question, choices, answer, explanation, source를 넣는다.
-객관식은 선택지 5개, answer는 정답 번호(1~5)를 문자열로. 객관식이 아니면 choices는 빈 목록.
-단답 answer는 핵심 답, 빈칸은 "____" 표시, 참거짓 answer는 "참" 또는 "거짓",
-서술형 answer는 모범 답안 뼈대, explanation은 채점 기준.
+type에는 실제 유형(객관식/단답/빈칸/참거짓/서술형/논술형)을 적는다. 객관식이 아니면 choices는 빈 목록.
+- 혼합형: 객관식·단답·빈칸·참거짓·서술형을 섞고 논술형도 한두 개 넣는다.
+- 개념 문제: 객관식 중심(선택지 5개, answer는 정답 번호 1~5 문자열). 빈칸·참거짓을 조금 섞어도 된다.
+- 서술형: 짧은 설명 답(3~5문장). answer는 모범 답안 뼈대, explanation은 채점 기준(핵심 정확도·근거).
+- 논술형: 여러 문단으로 주장+근거를 펼치는 긴 답. 찬반·비교·평가 물음. answer는 주장-근거-마무리 뼈대,
+  explanation은 채점 기준(논리 구성, 근거 충분함, 개념 정확도).
+- 단답형: 단답(answer 핵심 답) 중심, 빈칸 조금 섞어도 된다. 빈칸은 "____", 참거짓 answer는 "참"/"거짓".
 정답이 하나로 정해지는지 검산한 뒤 낸다. 결과는 {"questions":[...]} 형식.
 
 ${RULES}`;
@@ -109,7 +113,11 @@ ${RULES}`;
   }
   if (action === "grade_essay") {
     const q = options._question || {};
-    return `서술형 답안을 채점한다.
+    const isArgument = q.type === "논술형";
+    const criteria = isArgument
+      ? `논술형 채점 기준: 주장의 분명함, 근거의 충분함과 정확함, 서론-본론-결론 논리 구성, 개념 정확도(틀린 개념은 크게 감점). 한두 문장뿐이면 낮게 준다.`
+      : `서술형 채점 기준: 핵심 개념 정확도와 근거가 중심. 짧아도 핵심과 근거가 다 있으면 높게 준다.`;
+    return `${isArgument ? "논술형" : "서술형"} 답안을 채점한다.
 
 [시험 정보]
 ${metaBlock(project)}
@@ -122,6 +130,8 @@ ${metaBlock(project)}
 
 [학생 답안]
 ${options.answer_text || ""}
+
+${criteria}
 
 1. score: 0~100 정수. 빈 답안이나 무관한 답안은 0점.
 2. correct_points: 맞게 쓴 핵심 목록.

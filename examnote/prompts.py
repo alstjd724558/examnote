@@ -69,7 +69,8 @@ def questions_prompt(project: dict, options: dict) -> str:
     ) or "- (개념 정리 없음. 첨부 자료와 강조 포인트로 만든다.)"
     count = max(1, min(50, int(options.get("count") or 10)))
     difficulty = options.get("difficulty") or "보통"
-    qtype = options.get("qtype") or "혼합"
+    qtype = {"혼합": "혼합형", "객관식": "개념 문제"}.get(
+        options.get("qtype") or "혼합형", options.get("qtype") or "혼합형")
     focus = options.get("focus") or ""
     return f"""대학교 시험 대비 문제은행을 만든다.
 
@@ -91,13 +92,17 @@ def questions_prompt(project: dict, options: dict) -> str:
 - 어려움: 두 개념을 비교하거나 낯선 사례에 적용하게 한다. 오답 선택지도 그럴듯하게 만든다.
 - 교수 스타일: 강조 포인트와 기출 형식을 따라, 수업에서 다룬 예시와 표현을 쓴다.
 
-유형 기준:
-- 객관식: 선택지 5개, 정답 하나. answer에는 정답 선택지의 번호(1~5)를 문자열로 적는다.
-- 단답: answer에 핵심 답을 짧게 적는다.
-- 빈칸: 문제 속 빈칸은 "____"로 표시하고 answer에 들어갈 말을 적는다.
-- 참거짓: answer는 "참" 또는 "거짓".
-- 서술형: answer에 모범 답안 뼈대를 적고, explanation에 채점 기준을 적는다.
-- 혼합: 위 유형을 섞는다. choices는 객관식이 아니면 빈 목록.
+유형 기준 (고른 유형대로만 만든다):
+- 혼합형: 객관식·단답·빈칸·참거짓·서술형을 섞고, 논술형도 한두 개 넣는다.
+- 개념 문제: 객관식 중심(선택지 5개, 정답 하나, answer는 정답 번호 1~5를 문자열로).
+  빈칸("____" 표시)과 참거짓(answer는 "참" 또는 "거짓")을 조금 섞어도 된다.
+- 서술형: 짧은 설명 답(3~5문장)을 요구한다. answer에 모범 답안 뼈대,
+  explanation에 채점 기준(핵심 개념 정확도와 근거)을 적는다.
+- 논술형: 여러 문단으로 주장과 근거를 펼치는 긴 답을 요구한다. 찬반·비교·평가처럼
+  입장을 정해 논증할 수 있는 물음을 낸다. answer에 주장-근거-마무리 뼈대,
+  explanation에 채점 기준(논리 구성, 근거의 충분함, 개념 정확도)을 적는다.
+- 단답형: 단답(answer에 핵심 답을 짧게) 중심으로, 빈칸을 조금 섞어도 된다.
+choices는 객관식이 아니면 빈 목록. type에는 실제 유형(객관식/단답/빈칸/참거짓/서술형/논술형)을 적는다.
 
 각 문제에 concept(개념 이름), type, difficulty, question, choices, answer,
 explanation(왜 그 답인지), source(근거 자료와 위치)를 넣는다.
@@ -154,7 +159,20 @@ def reshape_prompt(project: dict, options: dict) -> str:
 def grade_essay_prompt(project: dict, options: dict) -> str:
     question = options.get("_question") or {}
     student = str(options.get("answer_text") or "").strip()
-    return f"""서술형 답안을 채점한다.
+    if question.get("type") == "논술형":
+        kind = "논술형"
+        criteria = """논술형 채점 기준:
+- 주장: 입장이 분명하고 물음에 답하는가.
+- 근거: 주장을 받치는 근거가 충분하고 자료·개념과 맞는가.
+- 논리 구성: 서론-본론-결론 흐름이 자연스럽고 문단 사이 연결이 맞는가.
+- 개념 정확도: 핵심 개념을 틀리지 않게 썼는가. 틀린 개념이 있으면 크게 감점한다.
+한두 문장뿐인 답안은 논술형으로 보지 않고 낮게 준다."""
+    else:
+        kind = "서술형"
+        criteria = """서술형 채점 기준:
+- 핵심 개념을 정확히 썼는가, 근거를 함께 들었는가가 중심이다.
+- 짧아도 핵심과 근거가 다 있으면 높게 준다."""
+    return f"""{kind} 답안을 채점한다.
 
 [시험 정보]
 {_meta_block(project)}
@@ -167,6 +185,8 @@ def grade_essay_prompt(project: dict, options: dict) -> str:
 
 [학생 답안]
 {student}
+
+{criteria}
 
 할 일:
 1. score: 0~100 정수. 핵심 개념을 맞게 썼으면 높게, 틀린 내용을 썼으면 낮게 준다.

@@ -51,30 +51,51 @@ def demo_summary(project: dict) -> dict:
     }
 
 
+def _demo_question(kind: str, i: int, difficulty: str) -> dict:
+    base = {"concept": "샘플 개념 1", "difficulty": difficulty, "source": "샘플 자료"}
+    if kind == "서술형":
+        return {**base, "type": "서술형", "choices": [],
+                "question": f"[샘플 서술형 {i + 1}] 샘플 개념 1이 왜 중요한지, 핵심 두 가지를 들어 3~5문장으로 설명하시오.",
+                "answer": "강조 포인트와 이어진다는 점, 비슷한 개념과 구분된다는 점을 쓴다.",
+                "explanation": "채점 기준: 핵심 두 가지를 각각 근거와 함께 쓰면 만점."}
+    if kind == "논술형":
+        return {**base, "type": "논술형", "choices": [],
+                "question": f"[샘플 논술형 {i + 1}] 샘플 개념 1을 시험에서 가장 중요하게 다뤄야 한다는 주장에 찬성하는지, 근거를 들어 여러 문단으로 논하시오.",
+                "answer": "주장 한 문장, 근거 두세 가지(강조 포인트·개념 구분·사례), 반대 의견에 대한 답, 마무리 순서로 쓴다.",
+                "explanation": "채점 기준: 주장의 분명함, 근거의 충분함, 서론-본론-결론 구성, 개념 정확도."}
+    if kind == "단답":
+        return {**base, "type": "단답", "choices": [],
+                "question": f"[샘플 단답형 {i + 1}] 강조 포인트와 이어져 중요도가 '상'인 샘플 개념의 이름은?",
+                "answer": "샘플 개념 1", "explanation": "샘플 해설입니다."}
+    if kind == "빈칸":
+        return {**base, "type": "빈칸", "choices": [],
+                "question": f"[샘플 빈칸 {i + 1}] 샘플 개념 1의 한 줄 암기는 '____'이다. 빈칸에 들어갈 말은?",
+                "answer": "한 줄로 외우는 문장", "explanation": "샘플 해설입니다."}
+    if kind == "참거짓":
+        return {**base, "type": "참거짓", "choices": [],
+                "question": f"[샘플 참거짓 {i + 1}] 샘플 개념 1은 강조 포인트와 이어져 중요도가 '상'이다.",
+                "answer": "참", "explanation": "샘플 해설입니다."}
+    return {**base, "type": "객관식",
+            "question": f"[샘플 개념 문제 {i + 1}] API 키를 넣으면 실제 자료로 문제가 만들어집니다. 정답은 1번입니다.",
+            "choices": ["정답", "오답 1", "오답 2", "오답 3", "오답 4"],
+            "answer": "1", "explanation": "샘플 해설입니다."}
+
+
 def demo_questions(project: dict, options: dict) -> dict:
     count = max(1, min(20, int(options.get("count") or 10)))
     difficulty = options.get("difficulty") or "보통"
-    qtype = options.get("qtype") or "혼합"
-    questions = []
-    for i in range(count):
-        essay = qtype == "서술형" or (qtype == "혼합" and i % 4 == 3)
-        if essay:
-            questions.append({
-                "concept": "샘플 개념 1", "type": "서술형", "difficulty": difficulty,
-                "question": f"[샘플 서술형 {i + 1}] 샘플 개념 1이 왜 중요한지, 핵심 두 가지를 들어 설명하시오.",
-                "choices": [],
-                "answer": "강조 포인트와 이어진다는 점, 비슷한 개념과 구분된다는 점을 쓴다.",
-                "explanation": "채점 기준: 핵심 두 가지를 각각 근거와 함께 쓰면 만점.",
-                "source": "샘플 자료",
-            })
-        else:
-            questions.append({
-                "concept": "샘플 개념 1", "type": "객관식", "difficulty": difficulty,
-                "question": f"[샘플 문제 {i + 1}] API 키를 넣으면 실제 자료로 문제가 만들어집니다. 정답은 1번입니다.",
-                "choices": ["정답", "오답 1", "오답 2", "오답 3", "오답 4"],
-                "answer": "1", "explanation": "샘플 해설입니다.", "source": "샘플 자료",
-            })
-    return {"questions": questions}
+    qtype = {"혼합": "혼합형", "객관식": "개념 문제"}.get(
+        options.get("qtype") or "혼합형", options.get("qtype") or "혼합형")
+    cycles = {
+        "개념 문제": ["객관식", "객관식", "객관식", "빈칸", "참거짓"],
+        "서술형": ["서술형"],
+        "논술형": ["논술형"],
+        "단답형": ["단답", "단답", "빈칸"],
+        "혼합형": ["객관식", "단답", "서술형", "빈칸", "객관식", "논술형"],
+    }
+    cycle = cycles.get(qtype, cycles["혼합형"])
+    return {"questions": [_demo_question(cycle[i % len(cycle)], i, difficulty)
+                          for i in range(count)]}
 
 
 def demo_reshape(project: dict, options: dict) -> dict:
@@ -91,18 +112,21 @@ def demo_reshape(project: dict, options: dict) -> dict:
 def demo_grade(project: dict, options: dict) -> dict:
     answer = str(options.get("answer_text") or "").strip()
     question = options.get("_question") or {}
+    argument = question.get("type") == "논술형"
+    short, enough = (80, 250) if argument else (20, 60)
     if not answer:
         score = 0
-    elif len(answer) < 20:
+    elif len(answer) < short:
         score = 30
-    elif len(answer) < 60:
+    elif len(answer) < enough:
         score = 60
     else:
         score = 80
     return {
         "score": score,
         "correct_points": ["[샘플] 핵심을 짚은 부분"] if score else [],
-        "missing_points": ["[샘플] 근거를 함께 쓰면 더 좋습니다."],
+        "missing_points": ["[샘플] 주장-근거-마무리 구성을 갖추면 더 좋습니다."
+                           if argument else "[샘플] 근거를 함께 쓰면 더 좋습니다."],
         "model_answer": question.get("answer") or "모범 답안이 여기에 들어갑니다.",
         "comment": "[샘플] API 키를 넣으면 AI가 실제 답안을 채점합니다.",
     }

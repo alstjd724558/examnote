@@ -6,7 +6,7 @@ import { current, saveSoon, state } from "../state.js";
 import { bindSeg, emptyState, field, loading, segControl } from "../ui.js";
 import { esc, ico, normalizeAnswer, toast } from "../utils.js";
 
-const makeOptions = { count: 10, difficulty: "보통", qtype: "혼합" };
+const makeOptions = { count: 10, difficulty: "보통", qtype: "혼합형" };
 const quiz = { projectId: "", index: 0, wrongOnly: false, difficulty: "전체",
   listOpen: false, topic: "" };
 
@@ -46,20 +46,24 @@ export function renderQuestions(root, rerender) {
   <div class="stack">
     <section class="card">
       <h2>${ico("❓")} 문제 만들기</h2>
+      <p class="muted small">난이도, 유형, 개수를 고르고 만드십시오.${project.questions.length
+        ? " 이미 만든 문제는 아래에서 바로 풀 수 있습니다." : ""}</p>
       <div class="stack">
         ${field("난이도", segControl("difficulty", makeOptions.difficulty,
           ["쉬움", "보통", "어려움", "교수 스타일"]))}
+        ${field("유형", segControl("qtype", makeOptions.qtype,
+          ["혼합형", "개념 문제", "서술형", "논술형", "단답형"]))}
         <div class="grid-2">
-          ${field("유형", segControl("qtype", makeOptions.qtype,
-            ["혼합", "객관식", "서술형"]))}
           ${field("개수", `<select class="input" id="q-count">
-            ${[5, 10, 15, 20].map((n) =>
+            ${[5, 10, 20, 30].map((n) =>
               `<option value="${n}" ${n === makeOptions.count ? "selected" : ""}>${n}개</option>`).join("")}
           </select>`)}
         </div>
         <div id="q-status"></div>
         <div class="row">
           <button type="button" class="btn" id="q-make" style="flex:1;min-width:180px">문제 만들기</button>
+          ${project.questions.length
+            ? `<button type="button" class="btn soft" id="q-start">바로 풀기</button>` : ""}
           ${state.settings.has_key ? "" :
             `<button type="button" class="btn ghost" id="q-demo">샘플 문제</button>`}
         </div>
@@ -127,6 +131,9 @@ export function renderQuestions(root, rerender) {
     buttons.forEach((b) => { b.disabled = false; });
     if (result) { quiz.index = 0; quiz.wrongOnly = false; quiz.topic = ""; rerender(); }
   };
+  root.querySelector("#q-start")?.addEventListener("click", () => {
+    root.querySelector(".quiz-main")?.scrollIntoView({ behavior: "smooth" });
+  });
   root.querySelector("#q-make").addEventListener("click",
     () => make(!state.settings.has_key));
   root.querySelector("#q-demo")?.addEventListener("click", () => make(true));
@@ -225,7 +232,8 @@ function quizCard(project, q, index, total) {
       ${"①②③④⑤"[i] || `${num}.`} ${esc(choice)}</button>`;
   }).join("");
   const isChoice = (q.choices || []).length > 0;
-  const isEssay = q.type === "서술형";
+  const isEssay = q.type === "서술형" || q.type === "논술형";
+  const isArgument = q.type === "논술형";
   const grade = attempt.grade;
 
   return `<article class="q-card">
@@ -241,8 +249,10 @@ function quizCard(project, q, index, total) {
     <p class="q-text">${esc(q.question)}</p>
 
     ${isChoice ? choices : isEssay ? `
-      <textarea class="input" id="essay-input" rows="6"
-        placeholder="답을 적어 보십시오. 핵심 개념과 근거를 함께 쓰면 좋습니다.">${esc(attempt.chosen || "")}</textarea>
+      <textarea class="input" id="essay-input" rows="${isArgument ? 12 : 6}"
+        placeholder="${isArgument
+          ? "주장과 근거를 여러 문단으로 적어 보십시오. 서론-본론-결론 흐름이면 좋습니다."
+          : "답을 적어 보십시오. 핵심 개념과 근거를 함께 쓰면 좋습니다."}">${esc(attempt.chosen || "")}</textarea>
       <div class="row" style="margin-top:10px">
         <button type="button" class="btn" id="essay-grade" style="flex:1;min-width:160px">
           AI 채점 받기</button>
