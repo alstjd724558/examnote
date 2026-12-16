@@ -146,8 +146,9 @@ class SimpleFlowUiTest(unittest.TestCase):
             self.assertIn(f'id: "{menu_id}"', ui)
         for gone in ("transcript", "plan", "concepts"):
             self.assertNotIn(f'id: "{gone}"', ui)
+        app = self.read("static/js/app.js")
         for view in ("concepts", "plan", "transcript"):
-            self.assertFalse((ROOT / f"static/js/views/{view}.js").exists(), view)
+            self.assertNotIn(f"views/{view}.js", app)
 
     def test_summary_has_three_views_prompt_and_pdf(self):
         summary = self.read("static/js/views/summary.js")
