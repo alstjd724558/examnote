@@ -91,7 +91,7 @@ export function renderSettings(root, rerender) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${project.meta.subject || "벼락"}_백업.json`;
+    link.download = `${project.meta.subject || "발등"}_백업.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   });

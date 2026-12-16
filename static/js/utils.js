@@ -54,7 +54,7 @@ export function normalizeAnswer(text) {
 export function summaryTitle(project) {
   const meta = project?.meta || {};
   return String(meta.summary_title || "").trim()
-    || String(meta.subject || "").trim() || "벼락";
+    || String(meta.subject || "").trim() || "발등";
 }
 
 // 문제예시(에브리타임 시험 정보)에 적힌 문제 유형으로 기본 유형을 정한다.

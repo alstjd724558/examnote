@@ -99,7 +99,7 @@ export async function downloadExport(projectId, kind, extra = {}) {
   const blob = await response.blob();
   const disposition = response.headers.get("Content-Disposition") || "";
   const match = disposition.match(/filename\*=UTF-8''(.+)$/);
-  const name = match ? decodeURIComponent(match[1]) : "벼락";
+  const name = match ? decodeURIComponent(match[1]) : "발등";
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = name; link.click();

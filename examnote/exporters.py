@@ -8,7 +8,7 @@ import io
 
 
 def _subject(project: dict) -> str:
-    return (project.get("meta", {}).get("subject") or "벼락").strip()
+    return (project.get("meta", {}).get("subject") or "발등").strip()
 
 
 def _summary_title(project: dict) -> str:
