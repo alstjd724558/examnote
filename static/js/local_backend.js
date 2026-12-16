@@ -3,6 +3,7 @@
 import { demoResult } from "./demo.js";
 import { EXPORTERS } from "./exporters.js";
 import { SCHEMAS, promptFor } from "./prompts.js";
+import { summaryTitle } from "./utils.js";
 
 const PROJECTS_KEY = "examnote-projects";
 const SETTINGS_KEY = "examnote-settings";
@@ -456,7 +457,9 @@ export async function localDownload(projectId, kind, extra = {}) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${project.meta?.subject || "시험노트"}_${filename}`;
+  const prefix = kind === "summary_md" || kind === "print_html"
+    ? summaryTitle(project) : (project.meta?.subject || "시험노트");
+  link.download = `${prefix}_${filename}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

@@ -266,8 +266,13 @@ def make_handler(store: ProjectStore, settings: SettingsStore, pin: str = ""):
                 text = func(project, bool(data.get("with_answers", True)))
             else:
                 text = func(project)
-            subject = (project.get("meta", {}).get("subject") or "시험노트").strip()
-            quoted = urllib.parse.quote(f"{subject}_{filename}")
+            meta = project.get("meta", {})
+            if kind in ("summary_md", "print_html"):
+                prefix = ((meta.get("summary_title") or "").strip()
+                          or (meta.get("subject") or "시험노트").strip())
+            else:
+                prefix = (meta.get("subject") or "시험노트").strip()
+            quoted = urllib.parse.quote(f"{prefix}_{filename}")
             self._send(200, text.encode("utf-8"), mime, {
                 "Content-Disposition": f"attachment; filename*=UTF-8''{quoted}",
             })

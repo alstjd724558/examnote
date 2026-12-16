@@ -10,10 +10,16 @@ def _subject(project: dict) -> str:
     return (project.get("meta", {}).get("subject") or "시험노트").strip()
 
 
+def _summary_title(project: dict) -> str:
+    """정리본 이름. 없으면 과목 이름 (예전 저장 데이터 호환)."""
+    meta = project.get("meta", {})
+    return (meta.get("summary_title") or "").strip() or _subject(project)
+
+
 def summary_markdown(project: dict) -> str:
     summary = project.get("summary") or {}
     meta = project.get("meta", {})
-    lines = [f"# {_subject(project)} 정리본", ""]
+    lines = [f"# {_summary_title(project)}", ""]
     if meta.get("exam_date"):
         lines += [f"- 시험일: {meta['exam_date']} {meta.get('exam_time', '')}".rstrip(), ""]
     if summary.get("strategy"):
@@ -131,7 +137,7 @@ def printable_html(project: dict) -> str:
         i += 1
     return (
         "<!doctype html><html lang='ko'><head><meta charset='utf-8'>"
-        f"<title>{html.escape(_subject(project))} 정리본</title>"
+        f"<title>{html.escape(_summary_title(project))}</title>"
         "<style>body{font-family:'Pretendard Variable',Pretendard,sans-serif;"
         "max-width:760px;margin:32px auto;padding:0 20px;line-height:1.7;color:#1B2738}"
         "h1{font-size:24px}h2{font-size:18px;margin-top:28px;color:#0B6CF2}"

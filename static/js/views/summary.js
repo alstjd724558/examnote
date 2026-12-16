@@ -4,7 +4,7 @@ import { runAiWithToast } from "../ai.js";
 import { printSummary } from "../exporters.js";
 import { current, saveSoon, state } from "../state.js";
 import { bindSeg, emptyState, importanceChip, loading, segControl } from "../ui.js";
-import { esc, ico, toast } from "../utils.js";
+import { esc, ico, summaryTitle, toast } from "../utils.js";
 
 const QUICK = [
   ["개념별로", "개념별로 더 자세히 나눠줘. 개념마다 정의와 핵심, 한 줄 암기를 넣어줘."],
@@ -34,6 +34,7 @@ export function renderSummary(root, rerender) {
   root.innerHTML = `
   <div class="stack">
     <section class="card">
+      <h2 style="margin-bottom:12px">${esc(summaryTitle(project))}</h2>
       ${segControl("summary-view", view, VIEWS)}
       <div class="row" style="margin-top:14px">
         <span class="chip solid">개념 ${concepts.length}개</span>

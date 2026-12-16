@@ -46,6 +46,13 @@ export function normalizeAnswer(text) {
   return String(text ?? "").trim().toLowerCase().replace(/[\s.,!?·]/g, "");
 }
 
+// 정리본 이름. 없으면 과목 이름을 쓴다 (예전 저장 데이터 호환).
+export function summaryTitle(project) {
+  const meta = project?.meta || {};
+  return String(meta.summary_title || "").trim()
+    || String(meta.subject || "").trim() || "시험노트";
+}
+
 // 문제예시(에브리타임 시험 정보)에 적힌 문제 유형으로 기본 유형을 정한다.
 export function defaultQtype(examInfo) {
   const text = String(examInfo || "");

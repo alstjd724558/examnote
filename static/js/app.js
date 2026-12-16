@@ -54,29 +54,17 @@ function renderTopbar() {
         ${project?.meta.exam_date ? `· ${esc(project.meta.exam_date)} ${esc(project.meta.exam_time || "")}` : ""}</p>
     </div>
     <div class="top-actions">
-      <select class="input subject-select" id="subject-select" aria-label="과목 고르기">
+      ${state.projects.length ? `<select class="input subject-select" id="subject-select" aria-label="과목 고르기">
         ${state.projects.map((p) =>
           `<option value="${esc(p.id)}" ${p.id === project?.id ? "selected" : ""}>${esc(p.meta.subject || "이름 없는 과목")}</option>`).join("")}
-      </select>
+      </select>` : ""}
       <button type="button" class="icon-btn subject-select" id="new-subject-mobile" aria-label="새 과목">${ico("➕")}</button>
       ${dday ? `<div class="dday"><b>${dday}</b><span>남은 날</span></div>` : ""}
-      <button type="button" class="icon-btn" id="theme-quick" aria-label="다크 모드">
-        ${ico(state.settings.theme === "dark" ? "☀️" : "🌙")}</button>
     </div>`;
-  document.getElementById("subject-select").addEventListener("change", (event) => {
+  document.getElementById("subject-select")?.addEventListener("change", (event) => {
     setCurrent(event.target.value); render();
   });
   document.getElementById("new-subject-mobile").addEventListener("click", addSubject);
-  document.getElementById("theme-quick").addEventListener("click", async () => {
-    const theme = state.settings.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = theme;
-    state.settings.theme = theme;
-    render();
-    try {
-      const { post } = await import("./api.js");
-      await post("/api/settings", { theme });
-    } catch { /* 화면은 이미 바뀜 */ }
-  });
 }
 
 function renderBottomNav() {
@@ -90,15 +78,48 @@ function renderBottomNav() {
   });
 }
 
-async function addSubject() {
-  const subject = prompt("과목 이름을 적어 주십시오.", "");
-  if (subject === null) return;
-  const project = newProject(subject.trim());
+async function createSubject(subject) {
+  const project = newProject(subject);
   state.projects.unshift(project);
   setCurrent(project.id);
   state.view = "materials";
   await saveNow();
   render();
+}
+
+async function addSubject() {
+  const subject = prompt("과목 이름을 적어 주십시오.", "");
+  if (subject === null) return;
+  if (!subject.trim()) { toast("과목 이름을 적어 주십시오.", true); return; }
+  await createSubject(subject.trim());
+}
+
+// 과목이 하나도 없으면 이 화면이 첫 화면이다. 이름 없는 과목을 만들지 않는다.
+function renderAddSubject(view) {
+  view.innerHTML = `
+  <div class="stack">
+    <section class="card">
+      <h2>${ico("📘")} 과목 추가</h2>
+      <p class="muted small" style="margin-bottom:12px">
+        먼저 과목을 추가해 주십시오. 수업 자료를 올리면 정리본과 문제가 바로 만들어집니다.</p>
+      <div class="row">
+        <input class="input" id="new-subject-name" placeholder="예: 현대한국시론"
+          style="flex:1;min-width:200px" autocomplete="off">
+        <button type="button" class="btn" id="add-subject-btn">과목 추가</button>
+      </div>
+    </section>
+  </div>`;
+  const input = view.querySelector("#new-subject-name");
+  const add = async () => {
+    const subject = input.value.trim();
+    if (!subject) { toast("과목 이름을 적어 주십시오.", true); input.focus(); return; }
+    await createSubject(subject);
+  };
+  view.querySelector("#add-subject-btn").addEventListener("click", add);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") add();
+  });
+  input.focus();
 }
 
 function render(keepScroll = false) {
@@ -108,9 +129,8 @@ function render(keepScroll = false) {
   renderBottomNav();
   const view = document.getElementById("view");
   const project = current();
-  if (!project) {
-    view.innerHTML = `<div class="empty">${ico("📘")}<b>과목이 없습니다</b>
-      <p class="small">새 과목을 만들어 주십시오.</p></div>`;
+  if (!project && state.view !== "settings") {
+    renderAddSubject(view);
     return;
   }
   if (!VIEWS[state.view]) state.view = "materials";
@@ -129,12 +149,7 @@ async function boot() {
     state.projects = data.projects;
     state.settings = data.settings;
     document.documentElement.dataset.theme = data.settings.theme || "light";
-    if (!state.projects.length) {
-      const project = newProject("");
-      state.projects = [project];
-      setCurrent(project.id);
-      await saveNow();
-    } else if (!current()) {
+    if (state.projects.length && !current()) {
       setCurrent(state.projects[0].id);
     }
     render();

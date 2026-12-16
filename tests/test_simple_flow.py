@@ -191,7 +191,7 @@ class SimpleFlowUiTest(unittest.TestCase):
 
     def test_materials_simple_and_builds_all(self):
         materials = self.read("static/js/views/materials.js")
-        for label in ("과목 이름", "자료 올리기", "강조", "문제예시",
+        for label in ("정리본 이름", "자료 올리기", "강조", "문제예시",
                       "지금 바로 녹음하기", "전사 펼쳐 보기"):
             self.assertIn(label, materials)
         self.assertIn('"build_all"', materials)
@@ -215,7 +215,7 @@ class SimpleFlowUiTest(unittest.TestCase):
             self.assertIn(ext, materials)
         # 순서: 과목 이름 → 자료 올리기 → 강조 → 문제예시 → 만들기
         order = [materials.index(label) for label in
-                 ('field("과목 이름"', "자료 올리기</h2>", "강조</h2>",
+                 ('field("정리본 이름"', "자료 올리기</h2>", "강조</h2>",
                   "문제예시</h2>", "만들기</h2>")]
         self.assertEqual(order, sorted(order))
 

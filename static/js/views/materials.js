@@ -1,4 +1,4 @@
-// 자료 탭. 딱 세 가지: 업로드(통합), 강조, 문제예시. 과목 이름은 선택용으로 최소 유지.
+// 자료 탭. 딱 세 가지: 업로드(통합), 강조, 문제예시. 위에 정리본 이름만 둔다.
 // 업로드하면 정리본·개념·문제가 한꺼번에 바로 만들어진다.
 import { post, uploadFile } from "../api.js";
 import { runAiWithToast } from "../ai.js";
@@ -14,7 +14,7 @@ export function renderMaterials(root, rerender) {
   root.innerHTML = `
   <div class="stack">
     <section class="card">
-      ${field("과목 이름", textInput("subject", m.subject, "예: 현대한국시론"))}
+      ${field("정리본 이름", textInput("summary_title", m.summary_title || m.subject || "", "예: 현대한국시론 기말 정리본"))}
     </section>
 
     <section class="card">
@@ -66,9 +66,6 @@ export function renderMaterials(root, rerender) {
     input.addEventListener("input", () => {
       project.meta[input.dataset.meta] = input.value;
       saveSoon();
-      if (input.dataset.meta === "subject") {
-        document.dispatchEvent(new CustomEvent("examnote:header"));
-      }
     });
   });
 

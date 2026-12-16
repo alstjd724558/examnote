@@ -1,9 +1,11 @@
 // 휴대폰 단독 실행용 내보내기.
+import { summaryTitle } from "./utils.js";
+
 const subject = (project) => project.meta?.subject || "시험노트";
 
 export function summaryMarkdown(project) {
   const s = project.summary || {};
-  const lines = [`# ${subject(project)} 정리본`, ""];
+  const lines = [`# ${summaryTitle(project)}`, ""];
   if (s.strategy) lines.push("## 공략법", "", s.strategy, "");
   lines.push("## 개념별 정리", "");
   for (const c of s.concepts || []) {
@@ -79,7 +81,7 @@ export function ankiCsv(project) {
 
 export function printableHtml(project) {
   const s = project.summary || {};
-  const parts = [`<h1>${escHtml(subject(project))} 정리본</h1>`];
+  const parts = [`<h1>${escHtml(summaryTitle(project))}</h1>`];
   if (project.meta?.exam_date) parts.push(`<p class="meta">시험일 ${escHtml(project.meta.exam_date)}</p>`);
   if (s.strategy) parts.push(`<h2>공략법</h2><p>${escHtml(s.strategy)}</p>`);
   parts.push("<h2>개념별 정리</h2>");
@@ -127,7 +129,7 @@ export function printableHtml(project) {
   }
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escHtml(subject(project))} 정리본</title>
+<title>${escHtml(summaryTitle(project))}</title>
 <style>
 body{font-family:"Pretendard Variable",Pretendard,sans-serif;max-width:760px;margin:32px auto;
 padding:0 20px;line-height:1.7;color:#1B2738}

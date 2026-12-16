@@ -42,7 +42,7 @@ export function renderSettings(root, rerender) {
     </section>
 
 
-    <section class="card">
+    ${project ? `<section class="card">
       <h2>${ico("💾")} 백업과 과목 관리</h2>
       <div class="row">
         <button class="btn soft" id="backup">이 과목 백업 내려받기</button>
@@ -53,7 +53,7 @@ export function renderSettings(root, rerender) {
         <button class="btn danger-ghost" id="delete-project">이 과목 지우기</button>
       </div>
       <p class="muted small" style="margin-top:10px">백업에는 자료 파일 자체는 들어가지 않고, 정리본과 문제은행이 들어갑니다.</p>
-    </section>
+    </section>` : ""}
   </div>`;
 
   root.querySelector("#save-settings").addEventListener("click", async () => {
@@ -86,7 +86,7 @@ export function renderSettings(root, rerender) {
     try { await post("/api/settings", { theme }); } catch { /* 화면은 이미 바뀜 */ }
     rerender();
   });
-  root.querySelector("#backup").addEventListener("click", () => {
+  root.querySelector("#backup")?.addEventListener("click", () => {
     const blob = new Blob([JSON.stringify(project, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -95,7 +95,7 @@ export function renderSettings(root, rerender) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   });
-  root.querySelector("#restore-file").addEventListener("change", async (event) => {
+  root.querySelector("#restore-file")?.addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     try {
@@ -127,16 +127,13 @@ export function renderSettings(root, rerender) {
       toast("백업 파일을 읽지 못했습니다.", true);
     }
   });
-  root.querySelector("#delete-project").addEventListener("click", async () => {
+  root.querySelector("#delete-project")?.addEventListener("click", async () => {
     if (!confirm(`"${project.meta.subject || "이 과목"}"을 지우겠습니까? 자료와 정리본이 함께 지워집니다.`)) return;
     try {
       await post("/api/project/delete", { id: project.id });
       state.projects = state.projects.filter((p) => p.id !== project.id);
       if (!state.projects.length) {
-        const fresh = newProject();
-        state.projects = [fresh];
-        setCurrent(fresh.id);
-        await saveNow();
+        setCurrent("");
       } else {
         setCurrent(state.projects[0].id);
       }
