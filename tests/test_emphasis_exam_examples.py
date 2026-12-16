@@ -52,7 +52,7 @@ class EmphasisExamExamplesTest(unittest.TestCase):
         self.assertIn("용서에 대해 오해하는 것들", prompt)
         self.assertIn('importance를 "상"', prompt)
         self.assertIn("그 전략을 앞부분에 반영", prompt)
-        self.assertIn("자료에 없는 내용을 지어내지 않는다", prompt)
+        self.assertIn("없는 사실·교수 발언·작품 내용을 지어내지 않는다", prompt)
         self.assertIn("헷갈리는 지점을 먼저 넣는다", prompt)
         self.assertIn("답안 틀을 먼저 만들고 비중을 높인다", prompt)
 
@@ -66,7 +66,7 @@ class EmphasisExamExamplesTest(unittest.TestCase):
         js = self.read("static/js/prompts.js")
         for phrase in ("문제예시", "그 전략을 앞부분에 반영",
                        "그 주제로 문제를 우선 출제",
-                       "자료에 없는 내용을 지어내지 않는다"):
+                       "없는 사실·교수 발언·작품 내용을 지어내지 않는다"):
             self.assertIn(phrase, js)
 
     def test_default_qtype_from_exam_examples(self):

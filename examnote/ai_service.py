@@ -1,8 +1,10 @@
 """AI 작업 실행. 어떤 자료를 붙일지 여기서 정한다."""
 from __future__ import annotations
 
+import copy
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from .config import SettingsStore
 from .demo import demo_result
@@ -12,6 +14,9 @@ from .store import ProjectStore, new_id
 
 TEMPERATURES = {"summary": 0.3, "questions": 0.6, "transcribe": 0.1, "plan": 0.4,
                 "reshape": 0.3, "grade_essay": 0.1}
+# 정리본은 기본 생각 수준(medium)으로 품질을 지키고, 나머지는 low로 빠르게 낸다.
+THINKING = {"questions": "low", "grade_essay": "low", "transcribe": "low",
+            "reshape": "low", "plan": "low"}
 TEXT_LIMIT = 200_000
 MAX_SOURCE_FILES = 20
 MAX_SOURCE_BYTES = 120 * 1024 * 1024
@@ -170,40 +175,80 @@ class AiService:
                 raise ValueError("녹음 파일을 찾지 못했습니다. 다시 올려 주십시오.")
         if action == "summary" and not options.get("demo"):
             self._require_sources(project)
-        if options.get("demo"):
-            self._guard_demo_overwrite(project, action, options)
-            return self._finish(project, action,
-                                demo_result(action, project, options, file_name), target,
-                                options)
+        result = self._generate(project, action, options, target, file_name)
+        return self._finish(project, action, result, target, options)
+
+    def _client(self) -> GeminiClient:
         if not self.settings.settings.api_key:
             raise GeminiError("Gemini API 키가 없습니다. 설정에서 넣거나, 샘플로 먼저 보십시오.")
+        return GeminiClient(self.settings.settings.api_key, self.settings.settings.model)
 
-        client = GeminiClient(self.settings.settings.api_key, self.settings.settings.model)
+    def _generate(self, project, action, options, target=None, file_name="",
+                  parts=None) -> dict:
+        """저장 없이 결과만 만든다. 병렬 호출에서 서로 덮지 않게 분리했다."""
+        if options.get("demo"):
+            self._guard_demo_overwrite(project, action, options)
+            return demo_result(action, project, options, file_name)
+        client = self._client()
+        if parts is None:
+            parts = self._prepare_parts(client, project, action, options, target)
         # 첨부 자료를 먼저, 지시문을 뒤에 둔다. 자료가 기준이고 강조는 보조다.
-        parts = [self._part_for(client, project["id"], meta)
-                 for meta in self._files_for(project, action, options, target)]
-        parts.append({"text": prompt_for(action, project, options, file_name)})
-        result = client.generate_json(parts, SCHEMAS[action], TEMPERATURES[action])
-        return self._finish(project, action, normalize_result(action, result), target,
-                            options)
+        full = [*parts, {"text": prompt_for(action, project, options, file_name)}]
+        result = client.generate_json(full, SCHEMAS[action], TEMPERATURES[action],
+                                      THINKING.get(action, ""))
+        return normalize_result(action, result)
+
+    def _prepare_parts(self, client, project, action, options, target=None) -> list:
+        metas = self._files_for(project, action, options, target)
+        if len(metas) <= 1:
+            return [self._part_for(client, project["id"], meta) for meta in metas]
+        # 파일이 여럿이면 업로드·인코딩도 동시에 한다.
+        with ThreadPoolExecutor(max_workers=min(4, len(metas))) as pool:
+            return list(pool.map(
+                lambda meta: self._part_for(client, project["id"], meta), metas))
 
     def _build_all(self, project: dict, options: dict) -> dict:
-        """업로드 한 번으로 정리본과 문제은행을 한꺼번에 만든다."""
+        """정리본과 문제를 동시에 만든다. 한쪽이 실패해도 다른 쪽은 살린다."""
         if options.get("demo"):
             self._guard_demo_overwrite(project, "summary", options)
             self._guard_demo_overwrite(project, "questions", options)
-        summary = self.run(project, "summary", options)
-        # 새로 만들면 옛 문제와 풀이 기록은 정리본과 어긋나므로 비운다.
-        project["questions"] = []
-        project["attempts"] = {}
-        self.store.clear_questions(project["id"])
-        question_options = {**options,
-                            "count": options.get("count") or 10,
+        else:
+            self._require_sources(project)
+        question_options = {**options, "count": options.get("count") or 10,
                             "difficulty": options.get("difficulty") or "보통",
-                            "qtype": options.get("qtype") or "혼합형"}
-        questions = self.run(project, "questions", question_options)
-        return {"summary": summary, "questions": questions.get("questions", []),
-                "total": questions.get("total", len(project.get("questions", [])))}
+                            "qtype": options.get("qtype") or "혼합형",
+                            "replace": True}
+        # 자료 조각은 한 번만 준비해 두 호출이 나눠 쓴다. PDF를 두 번 올리지 않는다.
+        parts = None
+        if not options.get("demo"):
+            parts = self._prepare_parts(self._client(), project, "summary", options)
+        jobs = {"summary": (copy.deepcopy(project), options),
+                "questions": (copy.deepcopy(project), question_options)}
+        results, errors = {}, {}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = {action: pool.submit(self._generate, snapshot, action, opts,
+                                           parts=parts)
+                       for action, (snapshot, opts) in jobs.items()}
+            for action, future in futures.items():
+                try:
+                    results[action] = future.result()
+                except Exception as exc:  # 한쪽 실패가 다른 쪽을 버리게 하지 않는다
+                    errors[action] = str(exc)
+        if not results:
+            raise GeminiError(errors.get("summary") or errors.get("questions")
+                              or "생성에 실패했습니다.")
+        out = {"summary": None, "questions": [], "total": len(project.get("questions", []))}
+        if "summary" in results:
+            out["summary"] = self._finish(project, "summary", results["summary"],
+                                          options=options)
+        if "questions" in results:
+            made = self._finish(project, "questions", results["questions"],
+                                options=question_options)
+            out["questions"] = made.get("questions", [])
+            out["total"] = made.get("total", out["total"])
+        if errors:
+            out["errors"] = errors
+        return out
 
     @staticmethod
     def _find_question(project: dict, question_id) -> dict:
@@ -294,6 +339,12 @@ class AiService:
 
     def _finish(self, project: dict, action: str, result: dict, target=None,
                 options: dict | None = None) -> dict:
+        # 병렬로 끝난 다른 결과가 저장소에 먼저 들어갔을 수 있다.
+        # 최신본 위에 얹어야 한쪽이 다른 쪽을 덮지 않는다.
+        latest = self.store.get(project["id"])
+        if latest is not None:
+            project.clear()
+            project.update(latest)
         if action == "summary":
             project["summary"] = result
         elif action == "reshape":
@@ -316,7 +367,13 @@ class AiService:
                     q = dict(q)
                     q["id"] = new_id()
                     made.append(q)
-            project.setdefault("questions", []).extend(made)
+            if (options or {}).get("replace"):
+                # 합집합 병합에 옛 문제가 되살아나지 않게 저장소부터 비운다.
+                self.store.clear_questions(project["id"])
+                project["questions"] = made
+                project["attempts"] = {}
+            else:
+                project.setdefault("questions", []).extend(made)
             result = {"questions": made, "total": len(project["questions"])}
         elif action == "transcribe":
             result = dict(result)

@@ -10,9 +10,11 @@ PROJECT = {"meta": {"subject": "현대시론"}, "summary": {"concepts": []}}
 
 class QuestionTypeTest(unittest.TestCase):
     def test_prompt_lists_five_types_and_argument_rules(self):
-        prompt = questions_prompt(PROJECT, {"qtype": "논술형", "difficulty": "어려움"})
+        # 속도를 위해 고른 유형 기준만 넣는다. 다섯 유형 모두 각자 기준이 나와야 한다.
         for name in ("혼합형", "개념 문제", "서술형", "논술형", "단답형"):
-            self.assertIn(name, prompt)
+            self.assertIn(f"유형 기준 (고른 유형대로만): {name}",
+                          questions_prompt(PROJECT, {"qtype": name}))
+        prompt = questions_prompt(PROJECT, {"qtype": "논술형", "difficulty": "어려움"})
         self.assertIn("여러 문단", prompt)
         self.assertIn("주장", prompt)
         self.assertIn("난이도: 어려움", prompt)

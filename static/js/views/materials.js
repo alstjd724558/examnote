@@ -124,13 +124,14 @@ export function renderMaterials(root, rerender) {
     const status = root.querySelector("#make-status");
     const buttons = root.querySelectorAll("#make-all, #make-demo");
     buttons.forEach((b) => { b.disabled = true; });
-    status.innerHTML = loading("자료를 읽고 정리본과 문제를 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
+    status.innerHTML = loading("정리본 만드는 중 · 문제 만드는 중 (동시에 진행합니다)");
     const result = await runAiWithToast("build_all",
-      { demo, difficulty: "보통", count: 10, qtype: defaultQtype(emphasisNote(current().meta)) },
+      { demo, difficulty: "보통", count: 10, qtype: defaultQtype(emphasisNote(current().meta)),
+        onSummary: () => { state.view = "summary"; rerender(); } },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
     buttons.forEach((b) => { b.disabled = false; });
-    if (result) { state.view = "summary"; rerender(); }
+    if (result?.summary) { state.view = "summary"; rerender(); }
   };
   root.querySelector("#make-all").addEventListener("click",
     () => make(!state.settings.has_key));
@@ -176,28 +177,32 @@ async function uploadMany(root, rerender, files) {
   const status = root.querySelector("#upload-status");
   await saveNow();
   let done = 0;
-  for (const file of files) {
-    status.innerHTML = loading(`올리는 중입니다. (${done + 1}/${files.length}) ${file.name}`);
-    try {
-      const { file: meta } = await uploadFile(project.id, file);
-      project.files.push(meta);
-      done += 1;
-    } catch (error) {
-      toast(`${file.name}: ${error.message}`, true);
-    }
-  }
+  status.innerHTML = loading(`자료 ${files.length}개를 동시에 올리는 중입니다.`);
+  // 여러 개를 한 번에 올린다. 하나씩 기다리면 그만큼 늦어진다.
+  const uploaded = await Promise.allSettled(files.map(async (file) => {
+    const { file: meta } = await uploadFile(project.id, file);
+    done += 1;
+    status.innerHTML = loading(`올리는 중입니다. (${done}/${files.length})`);
+    return meta;
+  }));
+  uploaded.forEach((item, index) => {
+    if (item.status === "fulfilled") project.files.push(item.value);
+    else toast(`${files[index].name}: ${item.reason.message}`, true);
+  });
+  done = uploaded.filter((item) => item.status === "fulfilled").length;
   status.innerHTML = "";
   if (!done) { rerender(); return; }
   toast(`자료 ${done}개를 넣었습니다.`);
   // 처음 올리면 정리본·개념·문제가 바로 나오게 한꺼번에 만든다.
   // 이미 정리본이 있으면 덮지 않고, 다시 만들기 버튼으로 맡긴다.
   if (!project.summary) {
-    status.innerHTML = loading("정리본과 문제를 바로 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
+    status.innerHTML = loading("정리본 만드는 중 · 문제 만드는 중 (동시에 진행합니다)");
     const result = await runAiWithToast("build_all",
-      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: defaultQtype(emphasisNote(current().meta)) },
+      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: defaultQtype(emphasisNote(current().meta)),
+        onSummary: () => { state.view = "summary"; rerender(); } },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
-    if (result) { state.view = "summary"; rerender(); return; }
+    if (result?.summary) { state.view = "summary"; rerender(); return; }
   }
   rerender();
 }

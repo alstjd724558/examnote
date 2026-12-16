@@ -8,6 +8,7 @@ export const state = {
   currentId: localStorage.getItem("examnote-current") || "",
   view: "materials",
   busy: "",
+  building: { summary: false, questions: false },
 };
 
 export function current() {

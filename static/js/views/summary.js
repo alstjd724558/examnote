@@ -33,6 +33,8 @@ export function renderSummary(root, rerender) {
 
   root.innerHTML = `
   <div class="stack">
+    ${state.building?.questions
+      ? `<section class="card">${loading("문제 만드는 중입니다. 정리본부터 보십시오.")}</section>` : ""}
     <section class="card">
       <h2 style="margin-bottom:12px">${esc(summaryTitle(project))}</h2>
       ${segControl("summary-view", view, VIEWS)}

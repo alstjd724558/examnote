@@ -93,7 +93,7 @@ const captured = [];
 globalThis.fetch = async (url, opts) => {
   const body = JSON.parse(opts.body);
   captured.push(body.contents[0].parts);
-  const isSummary = captured.length === 1; // build_all 첫 호출이 정리본
+  const isSummary = body.contents[0].parts.at(-1).text.includes("정리본을 만든다");
   const payload = isSummary
     ? { strategy: "s", concepts: [{ name: "PDF개념", definition: "정의" }],
         tables: [], essay_outlines: [], checklist: [], confusing_points: [] }
@@ -135,3 +135,71 @@ await backend.localPost("/api/project", { project: uiProject }); // 옛 화면 �
 check(backend.localState().projects.find((p) => p.id === "pdf12345")
   .files.length === 0, "deleted pdf stays deleted");
 console.log("LOCAL_FILE_DELETE_OK");
+
+// 속도: 정리본·문제 호출이 실제로 겹치고, 큰 PDF는 Files API로 한 번만 올린다.
+const speedProject = { id: "speed123",
+  meta: { subject: "과목", emphasis: "", exam_info: "" },
+  files: [], questions: [], attempts: {}, mastered: {}, transcripts: {}, plan_done: {} };
+await backend.localPost("/api/project", { project: speedProject });
+const bigPdf = new File([new Uint8Array(2 * 1024 * 1024 + 10)], "큰강의.pdf",
+  { type: "application/pdf" });
+const { file: bigMeta } = await backend.localUpload("speed123", bigPdf);
+speedProject.files.push(bigMeta);
+await backend.localPost("/api/project", { project: speedProject });
+
+let uploadStarts = 0;
+let active = 0;
+let maxActive = 0;
+const genBodies = [];
+globalThis.fetch = async (url, opts = {}) => {
+  if (String(url).includes("/upload/v1beta/files")) {
+    uploadStarts += 1;
+    return { ok: true, status: 200,
+      headers: { get: () => "https://upload.example/session" },
+      json: async () => ({}), text: async () => "" };
+  }
+  if (String(url).startsWith("https://upload.example/")) {
+    return { ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({ file: { uri: "https://files/big", name: "files/big",
+                                    state: "ACTIVE" } }),
+      text: async () => "" };
+  }
+  const body = JSON.parse(opts.body);
+  genBodies.push(body);
+  active += 1;
+  maxActive = Math.max(maxActive, active);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  active -= 1;
+  const isSummary = body.contents[0].parts.at(-1).text.includes("정리본을 만든다");
+  const payload = isSummary
+    ? { strategy: "s", concepts: [{ name: "개념", definition: "정의" }],
+        tables: [], essay_outlines: [], checklist: [], confusing_points: [] }
+    : { questions: [{ concept: "개념", type: "객관식", question: "q",
+        choices: ["a", "b"], answer: "1", explanation: "e", source: "큰강의.pdf" }] };
+  return { ok: true, status: 200,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] }),
+    text: async () => "" };
+};
+const speedBuilt = await backend.localPost("/api/ai",
+  { project_id: "speed123", action: "build_all", options: { count: 1 } });
+check(maxActive === 2, "summary and questions overlap");
+check(uploadStarts === 1, "big pdf uploaded once for both calls");
+check(speedBuilt.result.summary.concepts.length === 1, "speed summary kept");
+check(speedBuilt.result.questions.length === 1, "speed questions kept");
+for (const body of genBodies) {
+  check(body.contents[0].parts[0].file_data?.file_uri === "https://files/big",
+    "file uri reused instead of inline bytes");
+}
+const questionBody = genBodies.find((b) =>
+  !b.contents[0].parts.at(-1).text.includes("정리본을 만든다"));
+check(questionBody.generationConfig.thinkingConfig?.thinkingLevel === "low",
+  "questions use low thinking");
+const summaryBody = genBodies.find((b) =>
+  b.contents[0].parts.at(-1).text.includes("정리본을 만든다"));
+check(!summaryBody.generationConfig.thinkingConfig,
+  "summary keeps default thinking");
+// 두 번째 생성에서는 업로드 없이 uri를 재사용한다.
+await backend.localPost("/api/ai",
+  { project_id: "speed123", action: "build_all", options: { count: 1 } });
+check(uploadStarts === 1, "file uri cached across generations");
+console.log("LOCAL_SPEED_OK");

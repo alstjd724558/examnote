@@ -10,7 +10,8 @@ from pathlib import Path
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
 UPLOAD_ROOT = "https://generativelanguage.googleapis.com/upload/v1beta"
-INLINE_LIMIT = 8 * 1024 * 1024  # 이보다 크면 Files API로 올린다
+INLINE_LIMIT = 2 * 1024 * 1024  # 이보다 크면 Files API에 한 번 올리고 uri를 재사용한다
+# 작은 파일은 인라인이 빠르지만, 큰 PDF를 매 요청 base64로 다시 보내는 게 제일 느리다.
 FILE_URI_TTL = 40 * 3600  # Files API 파일은 48시간 뒤 사라진다
 
 
@@ -79,11 +80,18 @@ class GeminiClient:
             return f"요청이 거부됐습니다. 자료가 너무 크거나 형식이 맞지 않을 수 있습니다. ({detail[:160]})"
         return f"AI 호출에 실패했습니다. (오류 {code})"
 
-    def generate_json(self, parts: list[dict], schema: dict, temperature: float = 0.3) -> dict:
+    def generate_json(self, parts: list[dict], schema: dict, temperature: float = 0.3,
+                      thinking: str = "") -> dict:
         url = f"{API_ROOT}/models/{self.model}:generateContent"
         headers = {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
-        for use_schema in (True, False):
+        # 생각 수준은 Gemini 3 이후 모델만 받는다. 정리본은 기본(medium) 그대로 두고,
+        # 문제·채점처럼 빠른 쪽은 low로 줄인다. 거부되면 생각 설정 없이 다시 부른다.
+        levels = [thinking, ""] if thinking and self.model.startswith(("gemini-3", "gemini-4")) else [""]
+        attempts = [(True, level) for level in levels] + [(False, "")]
+        for use_schema, level in attempts:
             config = {"temperature": temperature, "response_mime_type": "application/json"}
+            if level:
+                config["thinkingConfig"] = {"thinkingLevel": level}
             if use_schema and schema:
                 config["response_schema"] = schema
             body = json.dumps(
@@ -93,9 +101,9 @@ class GeminiClient:
             try:
                 _, _, raw = self._request(url, body, headers)
             except GeminiError as exc:
-                # 출력 형식이 거부된 경우에만 형식 없이 한 번 더 부른다.
+                # 형식·생각 설정이 거부된 경우에만 빼고 다시 부른다.
                 # 사용량 초과나 키 오류에서 다시 부르면 비용만 는다.
-                if use_schema and exc.code == 400 and "API 키" not in str(exc):
+                if exc.code == 400 and "API 키" not in str(exc) and (level or use_schema):
                     continue
                 raise
             data = json.loads(raw.decode("utf-8"))

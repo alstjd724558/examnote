@@ -10,6 +10,9 @@ const SETTINGS_KEY = "examnote-settings";
 const DEFAULT_MODEL = "gemini-3.8-flash";
 const LITE_MODEL = "gemini-3.5-flash-lite";
 const INLINE_LIMIT = 18 * 1024 * 1024;
+const FILES_API_LIMIT = 2 * 1024 * 1024; // 이보다 크면 Files API에 한 번 올리고 재사용
+const FILE_URI_TTL = 40 * 3600 * 1000;
+const partCache = new Map(); // 같은 세션에서 같은 파일을 다시 인코딩·업로드하지 않는다
 
 const load = (key, fallback) => {
   try {
@@ -55,7 +58,7 @@ async function idb(mode, run) {
 }
 const putFile = (id, blob) => idb("readwrite", (store) => store.put(blob, id));
 const getFile = (id) => idb("readonly", (store) => store.get(id));
-const deleteFileBlob = (id) => idb("readwrite", (store) => store.delete(id));
+const deleteFileBlob = (id) => { partCache.delete(id); return idb("readwrite", (store) => store.delete(id)); };
 
 // ---- 기본 동작 ----
 export function localState() {
@@ -86,7 +89,9 @@ function upsert(project) {
       const keep = byId.get(f.id);
       byId.set(f.id, keep
         ? { ...keep, category: f.category ?? keep.category,
-            priority: f.priority ?? keep.priority }
+            priority: f.priority ?? keep.priority,
+            gemini_uri: f.gemini_uri || keep.gemini_uri,
+            gemini_uploaded_at: f.gemini_uploaded_at || keep.gemini_uploaded_at }
         : f);
     }
     project.files = [...byId.values()].filter((f) => !gone.has(f.id));
@@ -155,16 +160,83 @@ async function blobToBase64(blob) {
   return btoa(binary);
 }
 
+async function uploadToFilesApi(meta, blob) {
+  const s = settings();
+  const start = await fetch(
+    "https://generativelanguage.googleapis.com/upload/v1beta/files",
+    { method: "POST",
+      headers: { "x-goog-api-key": s.api_key, "Content-Type": "application/json",
+        "X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": String(blob.size),
+        "X-Goog-Upload-Header-Content-Type": meta.mime },
+      body: JSON.stringify({ file: { display_name: meta.name } }) });
+  const uploadUrl = start.headers.get("x-goog-upload-url");
+  if (!start.ok || !uploadUrl) throw new Error("파일 업로드 주소를 받지 못했습니다.");
+  const done = await fetch(uploadUrl,
+    { method: "POST",
+      headers: { "Content-Type": meta.mime, "X-Goog-Upload-Offset": "0",
+        "X-Goog-Upload-Command": "upload, finalize" },
+      body: blob });
+  if (!done.ok) throw new Error("파일 업로드에 실패했습니다.");
+  let info = (await done.json()).file || {};
+  for (let i = 0; i < 30 && info.state === "PROCESSING"; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    const check = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${info.name}`,
+      { headers: { "x-goog-api-key": s.api_key } });
+    if (check.ok) info = await check.json();
+  }
+  if (!info.uri) throw new Error("파일 업로드 결과를 받지 못했습니다.");
+  return info.uri;
+}
+
+function rememberFileUri(meta, uri) {
+  meta.gemini_uri = uri;
+  meta.gemini_uploaded_at = Date.now();
+  const all = projects();
+  for (const project of Object.values(all)) {
+    const file = (project.files || []).find((f) => f.id === meta.id);
+    if (file) {
+      file.gemini_uri = uri;
+      file.gemini_uploaded_at = meta.gemini_uploaded_at;
+      save(PROJECTS_KEY, all);
+      return;
+    }
+  }
+}
+
 async function filePart(meta) {
-  const blob = await getFile(meta.id);
-  if (!blob) throw new Error(`자료 파일을 찾지 못했습니다: ${meta.name}. 다시 올려 주십시오.`);
-  if (meta.kind === "text") {
-    return { text: `[자료: ${meta.name}]\n${(await blob.text()).slice(0, 200000)}` };
-  }
-  if (blob.size > INLINE_LIMIT) {
-    throw new Error(`${meta.name} 파일이 큽니다. 휴대폰 앱에서는 18MB 아래 자료가 안정적입니다. 나눠서 올려 주십시오.`);
-  }
-  return { inline_data: { mime_type: meta.mime, data: await blobToBase64(blob) } };
+  const cached = partCache.get(meta.id);
+  if (cached) return cached;
+  const promise = (async () => {
+    const blob = await getFile(meta.id);
+    if (!blob) throw new Error(`자료 파일을 찾지 못했습니다: ${meta.name}. 다시 올려 주십시오.`);
+    if (meta.kind === "text") {
+      return { text: `[자료: ${meta.name}]\n${(await blob.text()).slice(0, 200000)}` };
+    }
+    if (meta.gemini_uri && Date.now() - (meta.gemini_uploaded_at || 0) < FILE_URI_TTL) {
+      return { file_data: { mime_type: meta.mime, file_uri: meta.gemini_uri } };
+    }
+    if (blob.size > FILES_API_LIMIT) {
+      try {
+        const uri = await uploadToFilesApi(meta, blob);
+        rememberFileUri(meta, uri);
+        return { file_data: { mime_type: meta.mime, file_uri: uri } };
+      } catch (error) {
+        if (blob.size > INLINE_LIMIT) {
+          throw new Error(`${meta.name} 업로드에 실패했습니다. 나눠서 올려 주십시오.`);
+        }
+        // 업로드가 막히면 인라인으로 보낸다. 느리지만 동작은 한다.
+      }
+    }
+    if (blob.size > INLINE_LIMIT) {
+      throw new Error(`${meta.name} 파일이 큽니다. 나눠서 올려 주십시오.`);
+    }
+    return { inline_data: { mime_type: meta.mime, data: await blobToBase64(blob) } };
+  })();
+  partCache.set(meta.id, promise);
+  promise.catch(() => partCache.delete(meta.id));
+  return promise;
 }
 
 function parseJson(text) {
@@ -181,14 +253,18 @@ function parseJson(text) {
   }
 }
 
-async function callGemini(parts, schema, temperature) {
+async function callGemini(parts, schema, temperature, thinking = "") {
   const s = settings();
   if (!s.api_key) throw new Error("Gemini API 키가 없습니다. 설정에서 넣어 주십시오.");
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,80}$/.test(s.model || "")) {
     throw new Error("모델 이름이 올바르지 않습니다. 설정에서 확인해 주십시오.");
   }
-  for (const useSchema of [true, false]) {
+  const levels = thinking && /^(gemini-3|gemini-4)/.test(s.model || "")
+    ? [thinking, ""] : [""];
+  const attempts = levels.map((level) => [true, level]).concat([[false, ""]]);
+  for (const [useSchema, level] of attempts) {
     const config = { temperature, response_mime_type: "application/json" };
+    if (level) config.thinkingConfig = { thinkingLevel: level };
     if (useSchema) config.response_schema = schema;
     let response;
     try {
@@ -202,7 +278,7 @@ async function callGemini(parts, schema, temperature) {
     }
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 300);
-      if (useSchema && response.status === 400 && !detail.includes("API key")) continue;
+      if (response.status === 400 && !detail.includes("API key") && (level || useSchema)) continue;
       if (response.status === 429) throw new Error("사용량이 많아 잠시 막혔습니다. 조금 뒤에 다시 시도해 주십시오.");
       if (response.status === 404) throw new Error("이 키로는 고른 모델을 쓸 수 없습니다. 설정에서 모델을 바꿔 주십시오.");
       if (detail.includes("API key")) throw new Error("API 키가 올바르지 않습니다. 설정에서 다시 넣어 주십시오.");
@@ -294,29 +370,99 @@ function normalize(action, result) {
   };
 }
 
+const THINKING = { questions: "low", grade_essay: "low", transcribe: "low",
+  reshape: "low", plan: "low" }; // 정리본은 기본 생각 수준으로 품질 유지
+
+function sourceFiles(project, options) {
+  const files = (project.files || [])
+    .filter((f) => ["pdf", "audio", "image", "text"].includes(f.kind))
+    .sort((a, b) => (b.priority - a.priority) || (a.uploaded_at - b.uploaded_at));
+  const chosen = [];
+  let total = 0;
+  for (const file of files) {
+    if (chosen.length >= 20 || total + (file.size || 0) > 60 * 1024 * 1024) continue;
+    chosen.push(file); total += file.size || 0;
+  }
+  if (chosen.length < files.length && !options.allow_skip) {
+    throw new Error(`자료가 많아 ${files.length - chosen.length}개를 빼야 합니다. 빼고 진행하려면 확인해 주십시오.`);
+  }
+  return chosen;
+}
+
+async function prepareParts(project, action, options, target) {
+  let files = [];
+  if (action === "transcribe") files = [target];
+  else if (action === "summary" || action === "questions") {
+    files = sourceFiles(project, options);
+  }
+  // 파일이 여럿이면 인코딩·업로드도 동시에 한다.
+  return Promise.all(files.map((file) => filePart(file)));
+}
+
+async function generate(project, action, options, target = null, parts = null) {
+  if (options.demo) {
+    const existing = { summary: project.summary, questions: project.questions,
+      transcribe: project.transcript, plan: project.plan }[action];
+    if (existing && !options.force) {
+      throw new Error("이미 만든 결과가 있습니다. 샘플로 덮으려면 확인이 필요합니다.");
+    }
+    return demoResult(action, project, options, target?.name || "");
+  }
+  const fileParts = parts ?? await prepareParts(project, action, options, target);
+  // 첨부 자료를 먼저, 지시문을 뒤에 둔다. 자료가 기준이고 강조는 보조다.
+  const full = [...fileParts,
+    { text: promptFor(action, project, options, target?.name || "") }];
+  const temperature = { summary: 0.3, questions: 0.6, transcribe: 0.1, plan: 0.4,
+    reshape: 0.3, grade_essay: 0.1 }[action];
+  const result = await callGemini(full, SCHEMAS[action], temperature,
+                                  THINKING[action] || "");
+  return normalize(action, result);
+}
+
 async function runAi(project, action, options) {
   if (action === "build_all") {
-    if (options.demo) {
-      if ((project.summary || project.questions?.length) && !options.force) {
-        throw new Error("이미 만든 결과가 있습니다. 샘플로 덮으려면 확인이 필요합니다.");
+    if (options.demo && (project.summary || project.questions?.length) && !options.force) {
+      throw new Error("이미 만든 결과가 있습니다. 샘플로 덮으려면 확인이 필요합니다.");
+    }
+    if (!options.demo) {
+      const usable = (project.files || []).filter(
+        (f) => ["pdf", "audio", "image", "text"].includes(f.kind));
+      if (!usable.length) {
+        throw new Error("자료가 없습니다. PDF나 녹음을 먼저 올려 주십시오. 강조·문제예시는 선택입니다.");
       }
     }
-    const summary = await runAi(project, "summary", options);
-    // 새로 만들면 옛 문제와 풀이 기록은 정리본과 어긋나므로 비운다.
-    const all = projects();
-    const fresh = all[project.id] || project;
-    fresh.questions = [];
-    fresh.attempts = {};
-    all[fresh.id] = fresh;
-    save(PROJECTS_KEY, all);
-    const questions = await runAi(fresh, "questions", {
-      ...options, count: options.count || 10,
+    const questionOptions = { ...options, count: options.count || 10,
       difficulty: options.difficulty || "보통", qtype: options.qtype || "혼합형",
-    });
-    return { result: { summary: summary.result,
-                       questions: questions.result.questions,
-                       total: questions.result.total },
-             project: questions.project };
+      replace: true };
+    // 자료 조각은 한 번만 준비해 두 호출이 나눠 쓴다. PDF를 두 번 올리지 않는다.
+    const parts = options.demo ? null
+      : await prepareParts(project, "summary", options, null);
+    const settled = await Promise.allSettled([
+      generate(structuredClone(project), "summary", options, null, parts),
+      generate(structuredClone(project), "questions", questionOptions, null, parts),
+    ]);
+    const [summary, questions] = settled;
+    if (summary.status === "rejected" && questions.status === "rejected") {
+      throw summary.reason;
+    }
+    const result = { summary: null, questions: [],
+                     total: (project.questions || []).length, errors: {} };
+    let fresh = project;
+    if (summary.status === "fulfilled") {
+      const done = finish(project, "summary", summary.value, null, options);
+      result.summary = done.result; fresh = done.project;
+    } else {
+      result.errors.summary = summary.reason.message;
+    }
+    if (questions.status === "fulfilled") {
+      const done = finish(fresh, "questions", questions.value, null, questionOptions);
+      result.questions = done.result.questions;
+      result.total = done.result.total; fresh = done.project;
+    } else {
+      result.errors.questions = questions.reason.message;
+    }
+    if (!Object.keys(result.errors).length) delete result.errors;
+    return { result, project: fresh };
   }
   if (action === "reshape") {
     if (!project.summary) throw new Error("정리본이 먼저 있어야 합니다. 자료에서 만들어 주십시오.");
@@ -335,52 +481,20 @@ async function runAi(project, action, options) {
     target = audios.find((f) => f.id === options.file_id) || audios[audios.length - 1];
     if (!target) throw new Error("녹음 파일이 없습니다. 자료 넣기에서 먼저 올려 주십시오.");
   }
-  if (options.demo) {
-    const existing = { summary: project.summary, questions: project.questions,
-      transcribe: project.transcript, plan: project.plan }[action];
-    // reshape·grade_essay는 덮어쓰기 확인 없이 바로 한다.
-    if (existing && !options.force) {
-      throw new Error("이미 만든 결과가 있습니다. 샘플로 덮으려면 확인이 필요합니다.");
-    }
-    return finish(project, action, demoResult(action, project, options, target?.name || ""), target, options);
-  }
   if (action === "summary" && !options.demo) {
-    // 정리본은 업로드 자료가 기준이다. 강조·문제예시는 선택이고 보조일 뿐이라,
-    // 자료 없이 강조 글만으로는 만들지 않는다.
     const usable = (project.files || []).filter(
       (f) => ["pdf", "audio", "image", "text"].includes(f.kind));
     if (!usable.length) {
       throw new Error("자료가 없습니다. PDF나 녹음을 먼저 올려 주십시오. 강조·문제예시는 선택입니다.");
     }
   }
-  let files = [];
-  if (action === "transcribe") files = [target];
-  else if (action === "summary" || action === "questions") {
-    files = (project.files || [])
-      .filter((f) => ["pdf", "audio", "image", "text"].includes(f.kind))
-      .sort((a, b) => (b.priority - a.priority) || (a.uploaded_at - b.uploaded_at));
-    const chosen = [];
-    let total = 0;
-    for (const file of files) {
-      if (chosen.length >= 20 || total + (file.size || 0) > 60 * 1024 * 1024) continue;
-      chosen.push(file); total += file.size || 0;
-    }
-    if (chosen.length < files.length && !options.allow_skip) {
-      throw new Error(`자료가 많아 ${files.length - chosen.length}개를 빼야 합니다. 빼고 진행하려면 확인해 주십시오.`);
-    }
-    files = chosen;
-  }
-  // 첨부 자료를 먼저, 지시문을 뒤에 둔다. 자료가 기준이고 강조는 보조다.
-  const parts = [];
-  for (const file of files) parts.push(await filePart(file));
-  parts.push({ text: promptFor(action, project, options, target?.name || "") });
-  const temperature = { summary: 0.3, questions: 0.6, transcribe: 0.1, plan: 0.4,
-    reshape: 0.3, grade_essay: 0.1 }[action];
-  const result = await callGemini(parts, SCHEMAS[action], temperature);
-  return finish(project, action, normalize(action, result), target, options);
+  const result = await generate(project, action, options, target);
+  return finish(project, action, result, target, options);
 }
 
 function finish(project, action, result, target, options = {}) {
+  // 병렬로 끝난 다른 결과가 먼저 저장됐을 수 있다. 최신본 위에 얹는다.
+  project = projects()[project.id] || project;
   if (action === "summary") project.summary = result;
   else if (action === "reshape") {
     if (project.summary) project.summary_prev = project.summary;
@@ -396,7 +510,12 @@ function finish(project, action, result, target, options = {}) {
   }
   else if (action === "questions") {
     const made = result.questions.map((q) => ({ ...q, id: newId() }));
-    project.questions = [...(project.questions || []), ...made];
+    if (options.replace) {
+      project.questions = made;
+      project.attempts = {};
+    } else {
+      project.questions = [...(project.questions || []), ...made];
+    }
     result = { questions: made, total: project.questions.length };
   } else if (action === "transcribe") {
     result = { ...result, file_id: target?.id, file_name: target?.name };
@@ -408,7 +527,15 @@ function finish(project, action, result, target, options = {}) {
     project.plan = result;
     project.plan_done = {};
   }
-  upsert(project);
+  if (action === "questions" && options.replace) {
+    // 합집합 병합에 옛 문제가 되살아나지 않게 직접 저장한다.
+    const all = projects();
+    project.updated_at = Math.floor(Date.now() / 1000);
+    all[project.id] = project;
+    save(PROJECTS_KEY, all);
+  } else {
+    upsert(project);
+  }
   return { result, project: projects()[project.id] };
 }
 

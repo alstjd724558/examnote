@@ -15,9 +15,9 @@ class SummaryRulesTest(unittest.TestCase):
         js = (ROOT / "static/js/prompts.js").read_text(encoding="utf-8")
         for text in (py, js):
             self.assertIn("(원문 확인 필요)", text)
-            self.assertIn("외부 지식이나 추측은 넣지 않는다", text)
+            self.assertIn("외부 지식·추측은 금지", text)
             self.assertIn("개념끼리 연결하는 설명은 허용", text)
-            self.assertIn("정의, 공식, 숫자, 날짜, 전제 조건, 예외 조항은 줄이지 말고", text)
+            self.assertIn("정의·공식·숫자·날짜·전제 조건·예외는 줄이지 말고", text)
             self.assertIn("원래 용어를 그대로", text)
             self.assertIn("**굵게**", text)
 

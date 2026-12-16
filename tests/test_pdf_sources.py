@@ -34,9 +34,9 @@ class FakeClient:
             "data": base64.b64encode(path.read_bytes()).decode("ascii"),
         }}, ""
 
-    def generate_json(self, parts, schema, temperature):
+    def generate_json(self, parts, schema, temperature, thinking=""):
         FakeClient.captured.append(parts)
-        if len(FakeClient.captured) == 1:
+        if "정리본을 만든다" in parts[-1].get("text", ""):
             return {"strategy": "s",
                     "concepts": [{"name": "PDF개념", "definition": "정의"}],
                     "tables": [], "essay_outlines": [], "checklist": [],
