@@ -215,7 +215,7 @@ function normalize(action, result) {
   if (!result || typeof result !== "object") {
     throw new Error("AI 응답 형식이 올바르지 않습니다. 다시 시도해 주십시오.");
   }
-  if (action === "summary") {
+  if (action === "summary" || action === "reshape") {
     const concepts = asList(result.concepts).filter((c) => c && c.name).map((c) => ({
       name: String(c.name),
       importance: ["상", "중", "하"].includes(c.importance) ? c.importance : "중",
@@ -236,6 +236,11 @@ function normalize(action, result) {
         .map((e) => ({ topic: String(e.topic || ""), thesis: String(e.thesis || ""),
                        points: asStrList(e.points), conclusion: String(e.conclusion || "") })),
       checklist: asStrList(result.checklist),
+      confusing_points: asList(result.confusing_points)
+        .filter((item) => item && (item.title || item.detail))
+        .map((item) => ({ title: String(item.title || "헷갈리는 포인트"),
+          detail: String(item.detail || ""), concepts: asStrList(item.concepts),
+          tip: String(item.tip || "") })),
     };
   }
   if (action === "questions") {
@@ -263,6 +268,14 @@ function normalize(action, result) {
     return { segments, emphasis_points: asStrList(result.emphasis_points),
              summary: String(result.summary || "") };
   }
+  if (action === "grade_essay") {
+    const score = Math.round(Number(result.score) || 0);
+    return { score: Math.max(0, Math.min(100, score)),
+      correct_points: asStrList(result.correct_points),
+      missing_points: asStrList(result.missing_points),
+      model_answer: String(result.model_answer || ""),
+      comment: String(result.comment || "") };
+  }
   return {
     days: asList(result.days).filter((d) => d && typeof d === "object").map((d) => ({
       date: String(d.date || ""), label: String(d.label || ""),
@@ -273,6 +286,40 @@ function normalize(action, result) {
 }
 
 async function runAi(project, action, options) {
+  if (action === "build_all") {
+    if (options.demo) {
+      if ((project.summary || project.questions?.length) && !options.force) {
+        throw new Error("이미 만든 결과가 있습니다. 샘플로 덮으려면 확인이 필요합니다.");
+      }
+    }
+    const summary = await runAi(project, "summary", options);
+    // 새로 만들면 옛 문제와 풀이 기록은 정리본과 어긋나므로 비운다.
+    const all = projects();
+    const fresh = all[project.id] || project;
+    fresh.questions = [];
+    fresh.attempts = {};
+    all[fresh.id] = fresh;
+    save(PROJECTS_KEY, all);
+    const questions = await runAi(fresh, "questions", {
+      ...options, count: options.count || 10,
+      difficulty: options.difficulty || "보통", qtype: options.qtype || "혼합",
+    });
+    return { result: { summary: summary.result,
+                       questions: questions.result.questions,
+                       total: questions.result.total },
+             project: questions.project };
+  }
+  if (action === "reshape") {
+    if (!project.summary) throw new Error("정리본이 먼저 있어야 합니다. 자료에서 만들어 주십시오.");
+    if (!String(options.instruction || "").trim()) {
+      throw new Error("어떻게 다시 구성할지 적어 주십시오.");
+    }
+  }
+  if (action === "grade_essay") {
+    const question = (project.questions || []).find((q) => q.id === options.question_id);
+    if (!question) throw new Error("채점할 문제를 찾지 못했습니다. 문제은행을 새로 열어 주십시오.");
+    options = { ...options, _question: question };
+  }
   let target = null;
   if (action === "transcribe") {
     const audios = (project.files || []).filter((f) => f.kind === "audio");
@@ -282,10 +329,11 @@ async function runAi(project, action, options) {
   if (options.demo) {
     const existing = { summary: project.summary, questions: project.questions,
       transcribe: project.transcript, plan: project.plan }[action];
+    // reshape·grade_essay는 덮어쓰기 확인 없이 바로 한다.
     if (existing && !options.force) {
       throw new Error("이미 만든 결과가 있습니다. 샘플로 덮으려면 확인이 필요합니다.");
     }
-    return finish(project, action, demoResult(action, project, options, target?.name || ""), target);
+    return finish(project, action, demoResult(action, project, options, target?.name || ""), target, options);
   }
   if (action === "summary") {
     const usable = (project.files || []).filter(
@@ -315,13 +363,26 @@ async function runAi(project, action, options) {
   }
   const parts = [{ text: promptFor(action, project, options, target?.name || "") }];
   for (const file of files) parts.push(await filePart(file));
-  const temperature = { summary: 0.3, questions: 0.6, transcribe: 0.1, plan: 0.4 }[action];
+  const temperature = { summary: 0.3, questions: 0.6, transcribe: 0.1, plan: 0.4,
+    reshape: 0.3, grade_essay: 0.1 }[action];
   const result = await callGemini(parts, SCHEMAS[action], temperature);
-  return finish(project, action, normalize(action, result), target);
+  return finish(project, action, normalize(action, result), target, options);
 }
 
-function finish(project, action, result, target) {
+function finish(project, action, result, target, options = {}) {
   if (action === "summary") project.summary = result;
+  else if (action === "reshape") {
+    if (project.summary) project.summary_prev = project.summary;
+    project.summary = result;
+  } else if (action === "grade_essay") {
+    const qid = options.question_id;
+    if (qid) {
+      project.attempts = { ...(project.attempts || {}),
+        [qid]: { ...(project.attempts?.[qid] || {}),
+                 chosen: String(options.answer_text || ""),
+                 correct: result.score >= 60, revealed: true, grade: result } };
+    }
+  }
   else if (action === "questions") {
     const made = result.questions.map((q) => ({ ...q, id: newId() }));
     project.questions = [...(project.questions || []), ...made];

@@ -88,3 +88,46 @@ table.compare th{background:var(--blue-50);color:var(--blue-700)}
 }
 @keyframes spin{to{transform:rotate(360deg)}}
 .recording{color:var(--danger);font-weight:800}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;
+  padding:7px 12px;font-size:.85rem;font-weight:700;color:var(--text-2);
+  text-decoration:none;display:inline-block}
+.chip-btn:hover{background:var(--blue-50);color:var(--blue-700);border-color:var(--blue-300)}
+.prompt-row{display:flex;gap:8px;margin-top:12px}
+.prompt-row .input{flex:1;min-width:0;background:var(--surface-2)}
+.concept-index{display:flex;gap:6px;flex-wrap:wrap}
+.file-block{display:flex;flex-direction:column;gap:8px}
+.transcript-fold{background:var(--surface);border:1px solid var(--line);
+  border-radius:12px;padding:11px 13px}
+.transcript-fold summary{cursor:pointer;font-weight:700;color:var(--blue-700);font-size:.9rem}
+.transcript-fold .seg-line{margin-top:8px}
+/* 문제은행: 목록은 접힌 채 바로 풀고, 펼치면 주제별 목록이 왼쪽에. 모바일은 위쪽 가로 칩. */
+.quiz-split{display:flex;gap:14px;align-items:flex-start}
+.quiz-list{width:210px;flex-shrink:0;background:var(--surface-2);
+  border:1px solid var(--line);border-radius:14px;padding:12px;
+  position:sticky;top:84px;max-height:calc(100dvh - 110px);overflow-y:auto}
+.quiz-main{flex:1;min-width:0}
+.quiz-split.list-closed .quiz-main{width:100%}
+.quiz-topic em{color:var(--text-3);font-size:.8rem}
+.quiz-group{margin-bottom:12px}
+.quiz-group-name{font-size:.78rem;font-weight:800;color:var(--text-3);
+  letter-spacing:.03em;margin:0 4px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quiz-items{display:flex;flex-direction:column;gap:4px}
+.quiz-item{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  border:0;background:transparent;text-align:left;padding:8px 9px;border-radius:9px;
+  font-size:.88rem;font-weight:600;color:var(--text-2);width:100%}
+.quiz-item:hover{background:var(--surface)}
+.quiz-item.on{background:var(--blue-100);color:var(--blue-700);font-weight:800}
+.quiz-item em{font-style:normal;font-weight:800;color:var(--blue-600)}
+.quiz-item.wrong em{color:var(--danger)}
+@media(max-width:860px){
+  .quiz-split{flex-direction:column}
+  .quiz-list{width:100%;position:static;max-height:none;overflow-x:auto;
+    display:flex;gap:14px;padding:10px 12px}
+  .quiz-group{margin-bottom:0;flex-shrink:0}
+  .quiz-items{flex-direction:row;flex-wrap:nowrap}
+  .quiz-item{width:auto;white-space:nowrap;background:var(--surface);
+    border:1px solid var(--line);border-radius:999px;padding:7px 11px}
+  .quiz-item.on{background:var(--blue-100);border-color:var(--blue-300)}
+  .quiz-main{width:100%}
+}

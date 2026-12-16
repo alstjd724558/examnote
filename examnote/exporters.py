@@ -48,6 +48,14 @@ def summary_markdown(project: dict) -> str:
                   f"- 주장: {essay.get('thesis', '')}"]
         lines += [f"- 근거: {p}" for p in essay.get("points", [])]
         lines += [f"- 마무리: {essay.get('conclusion', '')}", ""]
+    if summary.get("confusing_points"):
+        lines += ["## 헷갈리는 포인트", ""]
+        for item in summary["confusing_points"]:
+            lines += [f"### {item.get('title', '')}", ""]
+            if item.get("detail"):
+                lines += [item["detail"], ""]
+            if item.get("tip"):
+                lines += [f"- **구분 요령**: {item['tip']}", ""]
     if summary.get("checklist"):
         lines += ["## 시험 전날 확인", ""]
         lines += [f"- [ ] {item}" for item in summary["checklist"]]

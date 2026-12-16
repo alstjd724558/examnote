@@ -21,16 +21,54 @@ export function demoResult(action, project, options = {}, fileName = "") {
       essay_outlines: [{ topic: "예상 서술형 주제", thesis: "주장 한 문장",
                          points: ["근거 1", "근거 2"], conclusion: "마무리 한 문장" }],
       checklist: ["개념 카드 다시 보기", "오답만 다시 풀기"],
+      confusing_points: [{
+        title: "샘플 개념 1과 샘플 개념 2 구분",
+        detail: "[샘플] 두 개념은 비슷해 보이지만 강조 포인트와 이어지는 쪽은 개념 1입니다.",
+        concepts: ["샘플 개념 1", "샘플 개념 2"],
+        tip: "강조 근거가 붙은 쪽이 개념 1입니다.",
+      }],
     };
   }
   if (action === "questions") {
-    const count = Math.max(1, Math.min(10, options.count || 5));
-    return { questions: Array.from({ length: count }, (_, i) => ({
-      concept: "샘플 개념 1", type: "객관식", difficulty: options.difficulty || "보통",
-      question: `[샘플 문제 ${i + 1}] API 키를 넣으면 실제 자료로 문제가 만들어집니다. 정답은 1번입니다.`,
-      choices: ["정답", "오답 1", "오답 2", "오답 3", "오답 4"],
-      answer: "1", explanation: "샘플 해설입니다.", source: "샘플 자료",
-    })) };
+    const count = Math.max(1, Math.min(20, options.count || 10));
+    const qtype = options.qtype || "혼합";
+    return { questions: Array.from({ length: count }, (_, i) => {
+      const essay = qtype === "서술형" || (qtype === "혼합" && i % 4 === 3);
+      if (essay) return {
+        concept: "샘플 개념 1", type: "서술형", difficulty: options.difficulty || "보통",
+        question: `[샘플 서술형 ${i + 1}] 샘플 개념 1이 왜 중요한지, 핵심 두 가지를 들어 설명하시오.`,
+        choices: [],
+        answer: "강조 포인트와 이어진다는 점, 비슷한 개념과 구분된다는 점을 쓴다.",
+        explanation: "채점 기준: 핵심 두 가지를 각각 근거와 함께 쓰면 만점.",
+        source: "샘플 자료",
+      };
+      return {
+        concept: "샘플 개념 1", type: "객관식", difficulty: options.difficulty || "보통",
+        question: `[샘플 문제 ${i + 1}] API 키를 넣으면 실제 자료로 문제가 만들어집니다. 정답은 1번입니다.`,
+        choices: ["정답", "오답 1", "오답 2", "오답 3", "오답 4"],
+        answer: "1", explanation: "샘플 해설입니다.", source: "샘플 자료",
+      };
+    }) };
+  }
+  if (action === "reshape") {
+    const summary = JSON.parse(JSON.stringify(project.summary || demoResult("summary", project)));
+    if (!summary.confusing_points?.length) {
+      summary.confusing_points = demoResult("summary", project).confusing_points;
+    }
+    summary.strategy = `[샘플] 지시(${options.instruction || ""})대로 다시 구성한 예시입니다. `
+      + "API 키를 넣으면 실제 정리본을 다시 구성합니다.";
+    return summary;
+  }
+  if (action === "grade_essay") {
+    const answer = String(options.answer_text || "").trim();
+    const score = !answer ? 0 : answer.length < 20 ? 30 : answer.length < 60 ? 60 : 80;
+    return {
+      score,
+      correct_points: score ? ["[샘플] 핵심을 짚은 부분"] : [],
+      missing_points: ["[샘플] 근거를 함께 쓰면 더 좋습니다."],
+      model_answer: options._question?.answer || "모범 답안이 여기에 들어갑니다.",
+      comment: "[샘플] API 키를 넣으면 AI가 실제 답안을 채점합니다.",
+    };
   }
   if (action === "transcribe") {
     return {

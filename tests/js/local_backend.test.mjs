@@ -49,3 +49,26 @@ console.assert(backend.localState().projects.length === 1, "one project");
 await backend.localPost("/api/settings", { api_key: "secret-1234" });
 console.assert(backend.localState().settings.key_tail === "1234", "key tail");
 console.log("LOCAL_BACKEND_OK");
+
+// 단순화 흐름: 한꺼번에 만들기, 프롬프트 재구성, 서술형 AI 채점 (데모)
+const built = await backend.localPost("/api/ai",
+  { project_id: "test1234", action: "build_all",
+    options: { demo: true, force: true, count: 10 } });
+console.assert(built.result.summary.concepts.length >= 2, "build_all summary");
+console.assert(built.result.summary.confusing_points.length >= 1, "confusing points");
+console.assert(built.result.questions.length === 10, "build_all questions");
+const essay = built.result.questions.find((q) => q.type === "서술형");
+console.assert(essay, "demo essay question");
+const graded = await backend.localPost("/api/ai",
+  { project_id: "test1234", action: "grade_essay",
+    options: { demo: true, question_id: essay.id,
+               answer_text: "강조 포인트와 이어지고 비슷한 개념과 구분되기 때문에 중요합니다. ".repeat(3) } });
+console.assert(graded.result.score >= 60, "demo grade score");
+console.assert(graded.project.attempts[essay.id].grade.score === graded.result.score,
+  "grade stored in attempt");
+const reshaped = await backend.localPost("/api/ai",
+  { project_id: "test1234", action: "reshape",
+    options: { demo: true, instruction: "표로 비교해줘" } });
+console.assert(reshaped.result.strategy.includes("표로 비교해줘"), "reshape instruction");
+console.assert(reshaped.project.summary_prev, "summary_prev kept");
+console.log("LOCAL_SIMPLE_FLOW_OK");

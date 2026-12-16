@@ -1,7 +1,8 @@
 // 자료 넣기 화면. 시험 정보, 강조 포인트, PDF·녹음 업로드, 바로 녹음.
+// 업로드하면 정리본·개념·문제가 한꺼번에 바로 만들어진다.
 import { post, uploadFile } from "../api.js";
 import { runAiWithToast } from "../ai.js";
-import { current, replaceProject, saveNow, saveSoon, state } from "../state.js";
+import { current, saveNow, saveSoon, state } from "../state.js";
 import { field, loading, selectInput, textArea, textInput } from "../ui.js";
 import { esc, fmtBytes, ico, toast } from "../utils.js";
 
@@ -55,7 +56,7 @@ export function renderMaterials(root, rerender) {
       </div>
       <div id="upload-status"></div>
       <div class="stack" style="margin-top:14px" id="file-list">
-        ${project.files.length ? project.files.map(fileRow).join("")
+        ${project.files.length ? project.files.map((f) => fileRow(project, f)).join("")
           : `<p class="muted small">아직 넣은 자료가 없습니다. PDF나 녹음을 넣어 주십시오.</p>`}
       </div>
     </section>
@@ -64,14 +65,17 @@ export function renderMaterials(root, rerender) {
       <h2>${ico("✨")} 만들기</h2>
       <p class="muted small" style="margin-bottom:12px">
         ${state.settings.has_key
-          ? "넣은 자료와 강조 포인트를 보고 개념별 정리본을 만듭니다."
+          ? "넣은 자료와 강조 포인트를 보고 정리본, 개념 모아보기, 퀴즈 문제를 한꺼번에 만듭니다. 자료를 처음 올리면 바로 만들어집니다."
           : "API 키가 아직 없습니다. 설정에서 키를 넣거나, 샘플로 화면부터 보십시오."}
       </p>
       <div id="make-status"></div>
       <div class="row">
-        <button type="button" class="btn" id="make-summary" style="flex:1;min-width:200px">개념별 정리본 만들기</button>
+        <button type="button" class="btn" id="make-all" style="flex:1;min-width:200px">
+          ${project.summary ? "정리본·문제 다시 만들기" : "정리본·개념·문제 한꺼번에 만들기"}</button>
         <button type="button" class="btn ghost" id="make-demo">샘플로 보기</button>
       </div>
+      ${project.summary ? `<p class="muted small" style="margin-top:10px">
+        다시 만들면 지금 정리본과 문제, 풀이 기록이 새것으로 바뀝니다.</p>` : ""}
     </section>
   </div>`;
 
@@ -124,38 +128,85 @@ export function renderMaterials(root, rerender) {
       } catch (error) { toast(error.message, true); }
     });
   });
+  root.querySelectorAll("[data-transcribe]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      button.textContent = "전사하는 중입니다…";
+      const result = await runAiWithToast("transcribe",
+        { file_id: button.dataset.transcribe, demo: !state.settings.has_key },
+        "전사를 마쳤습니다.");
+      if (result) rerender();
+      else { button.disabled = false; button.textContent = "전사 보기"; }
+    });
+  });
+  root.querySelectorAll("[data-to-emphasis]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const transcript = project.transcripts?.[button.dataset.toEmphasis];
+      const points = (transcript?.emphasis_points || []).join("\n");
+      if (!points) return;
+      project.meta.emphasis = [project.meta.emphasis, points].filter(Boolean).join("\n");
+      saveSoon();
+      toast("강조 포인트에 넣었습니다. 정리본을 다시 만들면 반영됩니다.");
+      rerender();
+    });
+  });
 
   wireRecorder(root, rerender);
 
-  root.querySelector("#make-summary").addEventListener("click", async (event) => {
+  const make = async (demo) => {
+    if (project.summary && !demo
+        && !confirm("지금 정리본과 문제, 풀이 기록이 새것으로 바뀝니다. 계속하겠습니까?")) return;
     const status = root.querySelector("#make-status");
-    event.target.disabled = true;
-    status.innerHTML = loading("자료를 읽고 개념별로 정리하는 중입니다. 자료가 많으면 몇 분 걸립니다.");
-    const result = await runAiWithToast("summary", {}, "정리본을 만들었습니다.");
+    const buttons = root.querySelectorAll("#make-all, #make-demo");
+    buttons.forEach((b) => { b.disabled = true; });
+    status.innerHTML = loading("자료를 읽고 정리본과 문제를 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
+    const result = await runAiWithToast("build_all",
+      { demo, difficulty: "보통", count: 10, qtype: "혼합" },
+      "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
-    event.target.disabled = false;
-    if (result) { state.view = "concepts"; rerender(); }
-  });
-  root.querySelector("#make-demo").addEventListener("click", async () => {
-    const result = await runAiWithToast("summary", { demo: true }, "샘플 정리본을 넣었습니다.");
-    if (result) { state.view = "concepts"; rerender(); }
-  });
+    buttons.forEach((b) => { b.disabled = false; });
+    if (result) { state.view = "summary"; rerender(); }
+  };
+  root.querySelector("#make-all").addEventListener("click",
+    () => make(!state.settings.has_key));
+  root.querySelector("#make-demo").addEventListener("click", () => make(true));
 }
 
-function fileRow(file) {
+function fileRow(project, file) {
   const options = CATEGORIES.map((c) =>
     `<option value="${c}" ${c === file.category ? "selected" : ""}>${c}</option>`).join("");
-  return `<div class="file-row">
+  const transcript = file.kind === "audio"
+    ? (project.transcripts?.[file.id] || null) : null;
+  return `<div class="file-block">
+  <div class="file-row">
     <div style="min-width:0">
       <div class="fname">${ico(KIND_ICON[file.kind] || "📄")} ${esc(file.name)}</div>
       <div class="fmeta">${fmtBytes(file.size)} · ${esc(file.kind)}</div>
     </div>
     <div class="row">
+      ${file.kind === "audio" && !transcript
+        ? `<button type="button" class="btn small soft" data-transcribe="${esc(file.id)}">전사 보기</button>` : ""}
       <select data-file-category="${esc(file.id)}" aria-label="자료 종류">${options}</select>
       <button type="button" class="btn small ${file.priority ? "" : "ghost"}" data-file-priority="${esc(file.id)}">
         ${file.priority ? "꼭 반영" : "반영"}</button>
       <button type="button" class="icon-btn" data-file-delete="${esc(file.id)}" aria-label="지우기">${ico("🗑️")}</button>
     </div>
+  </div>
+  ${transcript ? `<details class="transcript-fold">
+    <summary>전사 펼쳐 보기${transcript.summary ? ` — ${esc(transcript.summary)}` : ""}</summary>
+    ${(transcript.emphasis_points || []).length ? `
+      <p class="kv"><b>강조 포인트</b></p>
+      ${transcript.emphasis_points.map((point) => `<p class="kv">· ${esc(point)}</p>`).join("")}
+      <button type="button" class="btn small soft" style="margin:8px 0"
+        data-to-emphasis="${esc(file.id)}">강조 포인트에 넣기</button>` : ""}
+    ${(transcript.segments || []).map((segment) => `
+      <div class="seg-line ${segment.emphasis ? "emphasis" : ""}">
+        <span class="time">${esc(segment.time)}</span>
+        <div><p>${esc(segment.text)}</p>
+        ${segment.emphasis ? `<span class="chip solid" style="margin-top:5px">강조${segment.note ? ` · ${esc(segment.note)}` : ""}</span>` : ""}
+        </div>
+      </div>`).join("")}
+  </details>` : ""}
   </div>`;
 }
 
@@ -176,7 +227,18 @@ async function uploadMany(root, rerender, files) {
     }
   }
   status.innerHTML = "";
-  if (done) toast(`자료 ${done}개를 넣었습니다.`);
+  if (!done) { rerender(); return; }
+  toast(`자료 ${done}개를 넣었습니다.`);
+  // 처음 올리면 정리본·개념·문제가 바로 나오게 한꺼번에 만든다.
+  // 이미 정리본이 있으면 덮지 않고, 다시 만들기 버튼으로 맡긴다.
+  if (!project.summary) {
+    status.innerHTML = loading("정리본과 문제를 바로 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
+    const result = await runAiWithToast("build_all",
+      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: "혼합" },
+      "정리본과 문제를 만들었습니다.");
+    status.innerHTML = "";
+    if (result) { state.view = "summary"; rerender(); return; }
+  }
   rerender();
 }
 

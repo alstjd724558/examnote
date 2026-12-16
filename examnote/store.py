@@ -93,6 +93,15 @@ class ProjectStore:
             self._save_locked()
             return copy.deepcopy(project)
 
+    def clear_questions(self, pid: str) -> None:
+        """새로 만들 때 옛 문제와 풀이 기록을 비운다. 합집합 병합에 되살아나지 않게."""
+        with self._lock:
+            existing = self.projects.get(pid)
+            if existing:
+                existing["questions"] = []
+                existing["attempts"] = {}
+                self._save_locked()
+
     @staticmethod
     def _merge(existing: dict, incoming: dict) -> dict:
         """두 기기에서 동시에 고쳐도 한쪽이 통째로 사라지지 않게 합친다."""

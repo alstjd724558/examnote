@@ -42,21 +42,70 @@ def demo_summary(project: dict) -> dict:
             "points": ["근거 1", "근거 2"], "conclusion": "마무리 한 문장",
         }],
         "checklist": ["개념 카드 다시 보기", "오답만 다시 풀기", "강조 구간 다시 듣기"],
+        "confusing_points": [{
+            "title": "샘플 개념 1과 샘플 개념 2 구분",
+            "detail": "[샘플] 두 개념은 비슷해 보이지만 강조 포인트와 이어지는 쪽은 개념 1입니다.",
+            "concepts": ["샘플 개념 1", "샘플 개념 2"],
+            "tip": "강조 근거가 붙은 쪽이 개념 1입니다.",
+        }],
     }
 
 
 def demo_questions(project: dict, options: dict) -> dict:
-    count = max(1, min(10, int(options.get("count") or 5)))
+    count = max(1, min(20, int(options.get("count") or 10)))
     difficulty = options.get("difficulty") or "보통"
+    qtype = options.get("qtype") or "혼합"
     questions = []
     for i in range(count):
-        questions.append({
-            "concept": "샘플 개념 1", "type": "객관식", "difficulty": difficulty,
-            "question": f"[샘플 문제 {i + 1}] API 키를 넣으면 실제 자료로 문제가 만들어집니다. 정답은 1번입니다.",
-            "choices": ["정답", "오답 1", "오답 2", "오답 3", "오답 4"],
-            "answer": "1", "explanation": "샘플 해설입니다.", "source": "샘플 자료",
-        })
+        essay = qtype == "서술형" or (qtype == "혼합" and i % 4 == 3)
+        if essay:
+            questions.append({
+                "concept": "샘플 개념 1", "type": "서술형", "difficulty": difficulty,
+                "question": f"[샘플 서술형 {i + 1}] 샘플 개념 1이 왜 중요한지, 핵심 두 가지를 들어 설명하시오.",
+                "choices": [],
+                "answer": "강조 포인트와 이어진다는 점, 비슷한 개념과 구분된다는 점을 쓴다.",
+                "explanation": "채점 기준: 핵심 두 가지를 각각 근거와 함께 쓰면 만점.",
+                "source": "샘플 자료",
+            })
+        else:
+            questions.append({
+                "concept": "샘플 개념 1", "type": "객관식", "difficulty": difficulty,
+                "question": f"[샘플 문제 {i + 1}] API 키를 넣으면 실제 자료로 문제가 만들어집니다. 정답은 1번입니다.",
+                "choices": ["정답", "오답 1", "오답 2", "오답 3", "오답 4"],
+                "answer": "1", "explanation": "샘플 해설입니다.", "source": "샘플 자료",
+            })
     return {"questions": questions}
+
+
+def demo_reshape(project: dict, options: dict) -> dict:
+    import copy
+    summary = copy.deepcopy(project.get("summary") or demo_summary(project))
+    instruction = str(options.get("instruction") or "").strip()
+    if not summary.get("confusing_points"):
+        summary["confusing_points"] = demo_summary(project)["confusing_points"]
+    summary["strategy"] = (f"[샘플] 지시({instruction})대로 다시 구성한 예시입니다. "
+                           "API 키를 넣으면 실제 정리본을 다시 구성합니다.")
+    return summary
+
+
+def demo_grade(project: dict, options: dict) -> dict:
+    answer = str(options.get("answer_text") or "").strip()
+    question = options.get("_question") or {}
+    if not answer:
+        score = 0
+    elif len(answer) < 20:
+        score = 30
+    elif len(answer) < 60:
+        score = 60
+    else:
+        score = 80
+    return {
+        "score": score,
+        "correct_points": ["[샘플] 핵심을 짚은 부분"] if score else [],
+        "missing_points": ["[샘플] 근거를 함께 쓰면 더 좋습니다."],
+        "model_answer": question.get("answer") or "모범 답안이 여기에 들어갑니다.",
+        "comment": "[샘플] API 키를 넣으면 AI가 실제 답안을 채점합니다.",
+    }
 
 
 def demo_transcript(project: dict, file_name: str) -> dict:
@@ -94,4 +143,8 @@ def demo_result(action: str, project: dict, options: dict, file_name: str = "") 
         return demo_transcript(project, file_name)
     if action == "plan":
         return demo_plan(project, options)
+    if action == "reshape":
+        return demo_reshape(project, options)
+    if action == "grade_essay":
+        return demo_grade(project, options)
     raise ValueError(f"알 수 없는 작업입니다: {action}")

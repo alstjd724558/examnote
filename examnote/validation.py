@@ -119,7 +119,7 @@ def validate_project(project) -> dict:
     for key in ("attempts", "mastered", "plan_done", "transcripts"):
         if not isinstance(project.get(key), dict):
             project[key] = {}
-    for key in ("summary", "transcript", "plan"):
+    for key in ("summary", "summary_prev", "transcript", "plan"):
         if project.get(key) is not None and not isinstance(project.get(key), dict):
             project[key] = None
     return project

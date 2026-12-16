@@ -43,6 +43,8 @@ ${filesBlock(project)}
 3. tables: 비교표 목록. 각 표는 title, headers, rows.
 4. essay_outlines: topic, thesis, points, conclusion.
 5. checklist: 시험 전날 확인할 목록.
+6. confusing_points: 자주 틀리는 구분, 함정, 비슷한 개념의 차이.
+   각 항목 title, detail, concepts(목록), tip(구분 요령 한 줄).
 
 ${RULES}`;
   }
@@ -81,6 +83,51 @@ ${metaBlock(project)}
    알아듣기 어려운 말은 [불명확]. 없는 말을 지어내지 않는다.
 2. emphasis_points: 강조 핵심 목록.
 3. summary: 다섯 문장 안 요약.
+
+${RULES}`;
+  }
+  if (action === "reshape") {
+    return `이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
+
+[시험 정보]
+${metaBlock(project)}
+
+[지금 정리본]
+${JSON.stringify(project.summary || {})}
+
+[사용자 지시]
+${options.instruction || ""}
+
+- 지시를 따르되 지금 정리본에 있는 사실만 쓴다. 없는 내용을 지어내지 않는다.
+- "개념별로"면 개념을 잘게 나누거나 합쳐 개념 카드로, "표로 비교"면 tables를 채우고,
+  "서술형 답안 틀"이면 essay_outlines를 채운다.
+- 출처(source)는 지금 정리본의 것을 유지한다.
+- 출력 형식은 정리본과 같다: strategy, concepts, tables, essay_outlines, checklist,
+  confusing_points(title, detail, concepts, tip). 없으면 trap과 related를 보고 새로 만든다.
+
+${RULES}`;
+  }
+  if (action === "grade_essay") {
+    const q = options._question || {};
+    return `서술형 답안을 채점한다.
+
+[시험 정보]
+${metaBlock(project)}
+
+[문제]
+- 개념: ${q.concept || ""}
+- 문제: ${q.question || ""}
+- 모범 답안 뼈대: ${q.answer || ""}
+- 채점 기준: ${q.explanation || ""}
+
+[학생 답안]
+${options.answer_text || ""}
+
+1. score: 0~100 정수. 빈 답안이나 무관한 답안은 0점.
+2. correct_points: 맞게 쓴 핵심 목록.
+3. missing_points: 빠졌거나 틀린 핵심 목록.
+4. model_answer: 외울 수 있게 완성된 모범 답안.
+5. comment: 한두 문장 총평.
 
 ${RULES}`;
   }
@@ -126,6 +173,7 @@ export const SCHEMAS = {
     tables: A(S({ title: STR, headers: STRS, rows: A(STRS) })),
     essay_outlines: A(S({ topic: STR, thesis: STR, points: STRS, conclusion: STR })),
     checklist: STRS,
+    confusing_points: A(S({ title: STR, detail: STR, concepts: STRS, tip: STR })),
   }),
   questions: S({ questions: A(S({
     concept: STR, type: STR, difficulty: STR, question: STR, choices: STRS,
@@ -135,8 +183,15 @@ export const SCHEMAS = {
     segments: A(S({ time: STR, text: STR, emphasis: { type: "BOOLEAN" }, note: STR })),
     emphasis_points: STRS, summary: STR,
   }),
+  reshape: null, // summary와 같은 형식, 아래에서 채운다
+  grade_essay: S({
+    score: { type: "INTEGER" }, correct_points: STRS, missing_points: STRS,
+    model_answer: STR, comment: STR,
+  }),
   plan: S({
     days: A(S({ date: STR, label: STR, goal: STR, tasks: STRS })),
     last_day: STRS, warnings: STRS,
   }),
 };
+
+SCHEMAS.reshape = SCHEMAS.summary;

@@ -10,7 +10,8 @@ from .gemini import GeminiClient, GeminiError
 from .prompts import SCHEMAS, prompt_for
 from .store import ProjectStore, new_id
 
-TEMPERATURES = {"summary": 0.3, "questions": 0.6, "transcribe": 0.1, "plan": 0.4}
+TEMPERATURES = {"summary": 0.3, "questions": 0.6, "transcribe": 0.1, "plan": 0.4,
+                "reshape": 0.3, "grade_essay": 0.1}
 TEXT_LIMIT = 200_000
 MAX_SOURCE_FILES = 20
 MAX_SOURCE_BYTES = 120 * 1024 * 1024
@@ -32,7 +33,7 @@ def normalize_result(action: str, result: dict) -> dict:
     """AI 응답 모양을 화면이 믿을 수 있게 다듬는다."""
     if not isinstance(result, dict):
         raise GeminiError("AI 응답 형식이 올바르지 않습니다. 다시 시도해 주십시오.")
-    if action == "summary":
+    if action in ("summary", "reshape"):
         concepts = []
         for c in _as_list(result.get("concepts")):
             if not isinstance(c, dict) or not c.get("name"):
@@ -67,9 +68,19 @@ def normalize_result(action: str, result: dict) -> dict:
                     "points": _as_str_list(e.get("points")),
                     "conclusion": str(e.get("conclusion") or ""),
                 })
+        confusing = []
+        for item in _as_list(result.get("confusing_points")):
+            if isinstance(item, dict) and (item.get("title") or item.get("detail")):
+                confusing.append({
+                    "title": str(item.get("title") or "헷갈리는 포인트"),
+                    "detail": str(item.get("detail") or ""),
+                    "concepts": _as_str_list(item.get("concepts")),
+                    "tip": str(item.get("tip") or ""),
+                })
         return {"strategy": str(result.get("strategy") or ""), "concepts": concepts,
                 "tables": tables, "essay_outlines": essays,
-                "checklist": _as_str_list(result.get("checklist"))}
+                "checklist": _as_str_list(result.get("checklist")),
+                "confusing_points": confusing}
     if action == "questions":
         questions = []
         for q in _as_list(result.get("questions")):
@@ -107,6 +118,16 @@ def normalize_result(action: str, result: dict) -> dict:
         return {"segments": segments,
                 "emphasis_points": _as_str_list(result.get("emphasis_points")),
                 "summary": str(result.get("summary") or "")}
+    if action == "grade_essay":
+        try:
+            score = int(round(float(result.get("score") or 0)))
+        except (TypeError, ValueError):
+            score = 0
+        return {"score": max(0, min(100, score)),
+                "correct_points": _as_str_list(result.get("correct_points")),
+                "missing_points": _as_str_list(result.get("missing_points")),
+                "model_answer": str(result.get("model_answer") or ""),
+                "comment": str(result.get("comment") or "")}
     if action == "plan":
         days = []
         for d in _as_list(result.get("days")):
@@ -126,10 +147,20 @@ class AiService:
         self.settings = settings
 
     def run(self, project: dict, action: str, options: dict) -> dict:
-        if action not in SCHEMAS:
-            raise ValueError(f"알 수 없는 작업입니다: {action}")
         if not isinstance(options, dict):
             raise ValueError("요청 형식이 올바르지 않습니다.")
+        if action == "build_all":
+            return self._build_all(project, options)
+        if action not in SCHEMAS:
+            raise ValueError(f"알 수 없는 작업입니다: {action}")
+        if action == "reshape":
+            if not project.get("summary"):
+                raise ValueError("정리본이 먼저 있어야 합니다. 자료에서 만들어 주십시오.")
+            if not str(options.get("instruction") or "").strip():
+                raise ValueError("어떻게 다시 구성할지 적어 주십시오.")
+        if action == "grade_essay":
+            options = dict(options)
+            options["_question"] = self._find_question(project, options.get("question_id"))
         file_name = ""
         target = None
         if action == "transcribe":
@@ -142,7 +173,8 @@ class AiService:
         if options.get("demo"):
             self._guard_demo_overwrite(project, action, options)
             return self._finish(project, action,
-                                demo_result(action, project, options, file_name), target)
+                                demo_result(action, project, options, file_name), target,
+                                options)
         if not self.settings.settings.api_key:
             raise GeminiError("Gemini API 키가 없습니다. 설정에서 넣거나, 샘플로 먼저 보십시오.")
 
@@ -151,11 +183,39 @@ class AiService:
         for meta in self._files_for(project, action, options, target):
             parts.append(self._part_for(client, project["id"], meta))
         result = client.generate_json(parts, SCHEMAS[action], TEMPERATURES[action])
-        return self._finish(project, action, normalize_result(action, result), target)
+        return self._finish(project, action, normalize_result(action, result), target,
+                            options)
+
+    def _build_all(self, project: dict, options: dict) -> dict:
+        """업로드 한 번으로 정리본과 문제은행을 한꺼번에 만든다."""
+        if options.get("demo"):
+            self._guard_demo_overwrite(project, "summary", options)
+            self._guard_demo_overwrite(project, "questions", options)
+        summary = self.run(project, "summary", options)
+        # 새로 만들면 옛 문제와 풀이 기록은 정리본과 어긋나므로 비운다.
+        project["questions"] = []
+        project["attempts"] = {}
+        self.store.clear_questions(project["id"])
+        question_options = {**options,
+                            "count": options.get("count") or 10,
+                            "difficulty": options.get("difficulty") or "보통",
+                            "qtype": options.get("qtype") or "혼합"}
+        questions = self.run(project, "questions", question_options)
+        return {"summary": summary, "questions": questions.get("questions", []),
+                "total": questions.get("total", len(project.get("questions", [])))}
+
+    @staticmethod
+    def _find_question(project: dict, question_id) -> dict:
+        for q in project.get("questions", []):
+            if q.get("id") == question_id:
+                return q
+        raise ValueError("채점할 문제를 찾지 못했습니다. 문제은행을 새로 열어 주십시오.")
 
     @staticmethod
     def _guard_demo_overwrite(project: dict, action: str, options: dict) -> None:
         if options.get("force"):
+            return
+        if action in ("reshape", "grade_essay"):
             return
         existing = {
             "summary": project.get("summary"),
@@ -191,7 +251,7 @@ class AiService:
         files = project.get("files", [])
         if action == "transcribe":
             return [target] if target else []
-        if action == "plan":
+        if action in ("plan", "reshape", "grade_essay"):
             return []
         if action == "questions" and not options.get("use_sources"):
             return []
@@ -228,9 +288,23 @@ class AiService:
             )
         return part
 
-    def _finish(self, project: dict, action: str, result: dict, target=None) -> dict:
+    def _finish(self, project: dict, action: str, result: dict, target=None,
+                options: dict | None = None) -> dict:
         if action == "summary":
             project["summary"] = result
+        elif action == "reshape":
+            if project.get("summary"):
+                project["summary_prev"] = project["summary"]
+            project["summary"] = result
+        elif action == "grade_essay":
+            options = options or {}
+            qid = options.get("question_id")
+            if qid:
+                attempts = project.setdefault("attempts", {})
+                attempts[qid] = {**(attempts.get(qid) or {}),
+                                 "chosen": str(options.get("answer_text") or ""),
+                                 "correct": result.get("score", 0) >= 60,
+                                 "revealed": True, "grade": result}
         elif action == "questions":
             made = []
             for q in result.get("questions", []):

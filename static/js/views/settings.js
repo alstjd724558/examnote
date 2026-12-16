@@ -25,7 +25,6 @@ export function renderSettings(root, rerender) {
           ${settings.models?.includes(settings.model) ? "" :
             `<option value="${esc(settings.model)}" selected>${esc(settings.model)}</option>`}
         </select>`)}
-        ${field("모델 직접 적기 (선택)", `<input class="input" id="model-custom" placeholder="비우면 위에서 고른 모델을 씁니다">`)}
         <div class="row">
           <button class="btn" id="save-settings" style="flex:1;min-width:160px">저장하기</button>
           ${settings.has_key ? `<button class="btn danger-ghost" id="clear-key">키 지우기</button>` : ""}
@@ -42,12 +41,6 @@ export function renderSettings(root, rerender) {
       </div>
     </section>
 
-    <section class="card">
-      <h2>${ico("📱")} 휴대폰 앱</h2>
-      <p class="muted small">이 앱은 서버 없이 기기 안에서 돕니다. 자료와 결과는
-      이 기기에 저장되고, 만들기를 누를 때만 자료가 Google Gemini로 갑니다.
-      API 키도 이 기기에만 저장됩니다. 기기를 바꾸기 전에는 백업을 받아 두십시오.</p>
-    </section>
 
     <section class="card">
       <h2>${ico("💾")} 백업과 과목 관리</h2>
@@ -65,8 +58,7 @@ export function renderSettings(root, rerender) {
 
   root.querySelector("#save-settings").addEventListener("click", async () => {
     const key = root.querySelector("#api-key").value.trim();
-    const custom = root.querySelector("#model-custom").value.trim();
-    const model = custom || root.querySelector("#model-select").value;
+    const model = root.querySelector("#model-select").value;
     try {
       const body = { model };
       if (key) body.api_key = key;
@@ -121,7 +113,7 @@ export function renderSettings(root, rerender) {
               .map((q) => ({ ...q, id: newProject().id }))
           : [],
         attempts: {}, mastered: restored.mastered && typeof restored.mastered === "object" ? restored.mastered : {},
-        transcript: null, transcripts: {},
+        transcript: null, transcripts: {}, summary_prev: null,
         plan: restored.plan && typeof restored.plan === "object" ? restored.plan : null,
         plan_done: {},
       };

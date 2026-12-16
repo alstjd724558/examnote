@@ -24,7 +24,7 @@ export function newProject(subject = "") {
       scope: "", format: "", open_book: "아님", target: "", hours_per_day: "",
       emphasis: "", excluded: "", weakness: "", notes: "",
     },
-    files: [], summary: null, questions: [], attempts: {}, mastered: {},
+    files: [], summary: null, summary_prev: null, questions: [], attempts: {}, mastered: {},
     transcript: null, transcripts: {}, plan: null, plan_done: {},
   };
 }

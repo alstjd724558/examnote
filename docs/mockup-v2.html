@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시험노트 AI 확정 목업</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/toss/tossface/dist/tossface.css">
+<style>
+:root{--blue-700:#0958C7;--blue-600:#0B6CF2;--blue-500:#3D8BFF;--blue-300:#9CC6FF;--blue-100:#DCEBFE;--blue-50:#EEF5FE;--bg:#F7F9FC;--surface:#FFFFFF;--surface-2:#F1F5FA;--line:#DCE4EF;--text:#1B2738;--text-2:#5B6B82;--text-3:#8A99AF;--on-blue:#FFFFFF}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Pretendard Variable",Pretendard,sans-serif;background:var(--bg);color:var(--text);padding:28px 20px 48px}
+h1{font-size:22px;letter-spacing:-.02em}
+.sub{color:var(--text-2);font-size:14px;margin:6px 0 24px;line-height:1.6}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.option{width:340px}
+.option h2{font-size:16px;margin-bottom:4px}
+.option p{font-size:13px;color:var(--text-2);line-height:1.55;margin-bottom:12px;min-height:40px}
+.phone{background:var(--surface);border:1px solid var(--line);border-radius:28px;overflow:hidden;box-shadow:0 12px 32px rgba(27,39,56,.08);height:640px;display:flex;flex-direction:column}
+.top{padding:16px 18px 10px;border-bottom:1px solid var(--line)}
+.top .subject{font-size:12px;color:var(--blue-600);font-weight:700}
+.top .title{font-size:19px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+.body{flex:1;overflow:hidden;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+.card h3{font-size:14px;margin-bottom:5px}
+.card p,.card li{font-size:13px;color:var(--text-2);line-height:1.6}
+.card ul{padding-left:16px}
+.tag{display:inline-block;background:var(--blue-50);color:var(--blue-700);font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;margin-bottom:6px}
+.file{display:flex;justify-content:space-between;align-items:center;background:var(--surface-2);border-radius:10px;padding:9px 11px;font-size:13px}
+.file span{color:var(--text-3);font-size:12px}
+.btn{background:var(--blue-600);color:var(--on-blue);border:0;border-radius:12px;padding:13px;font-size:15px;font-weight:700;width:100%;font-family:inherit}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 11px;font-size:12.5px;color:var(--text-2)}
+.chip.on{background:var(--blue-100);border-color:var(--blue-300);color:var(--blue-700);font-weight:700}
+.prompt{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface)}
+.prompt input{flex:1;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:13.5px;font-family:inherit;color:var(--text);background:var(--surface-2)}
+.prompt button{background:var(--blue-600);color:var(--on-blue);border:0;border-radius:12px;padding:0 16px;font-weight:700;font-family:inherit}
+.tabs{display:flex;border-top:1px solid var(--line);background:var(--surface)}
+.tabs div{flex:1;text-align:center;padding:10px 0 12px;font-size:12px;color:var(--text-3)}
+.tabs .on{color:var(--blue-600);font-weight:800}
+.tabs .ico{display:block;font-size:18px;margin-bottom:2px}
+.split{display:flex;flex:1;overflow:hidden}
+.side{width:104px;border-right:1px solid var(--line);padding:12px 8px;display:flex;flex-direction:column;gap:4px;background:var(--surface-2)}
+.side div{font-size:12.5px;padding:8px 9px;border-radius:9px;color:var(--text-2)}
+.side .on{background:var(--blue-100);color:var(--blue-700);font-weight:700}
+.main{flex:1;padding:14px;overflow:hidden;display:flex;flex-direction:column;gap:10px}
+textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:13.5px;font-family:inherit;background:var(--surface-2);color:var(--text);resize:none}
+label{font-size:12.5px;font-weight:700;color:var(--text-2)}
+input[type=text]{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font-size:13.5px;font-family:inherit;background:var(--surface-2);color:var(--text)}
+</style>
+</head>
+<body>
+<h1>시험노트 AI — 확정 목업</h1>
+<p class="sub">과목 선택 → 자료 업로드 → 정리본·개념 모아보기·퀴즈가 바로 나옵니다. 화면은 자료, 정리본, 문제은행 세 개입니다.</p>
+<div class="row">
+
+<section class="option">
+<h2>1. 자료 (그대로)</h2>
+<p>과목을 고르고 수업 자료를 올립니다. 강조 포인트를 적고 만들기를 누르면 정리본과 퀴즈가 바로 나옵니다.</p>
+<div class="phone">
+  <div class="top"><div class="subject">과목 선택</div><div class="title">현대시론</div></div>
+  <div class="body">
+    <div class="chips"><span class="chip on">현대시론</span><span class="chip">고전소설론</span><span class="chip">+ 과목 추가</span></div>
+    <label>수업 자료</label>
+    <div class="file"><b>3주차_백석.pdf</b><span>12쪽</span></div>
+    <div class="file"><b>4주차_녹음.m4a</b><span>48분</span></div>
+    <div class="file"><b>+ PDF·녹음·사진 올리기</b><span></span></div>
+    <label>강조 포인트</label>
+    <textarea rows="3">백석의 토속어 꼭 나옴. 김광균은 제외.</textarea>
+    <button class="btn">정리본·퀴즈 만들기</button>
+  </div>
+  <div class="tabs">
+    <div class="on"><span class="ico">📁</span>자료</div>
+    <div><span class="ico">📝</span>정리본</div>
+    <div><span class="ico">❓</span>문제은행</div>
+  </div>
+</div>
+</section>
+
+<section class="option">
+<h2>2. 정리본</h2>
+<p>전체 정리본, 개념별로, 헷갈리는 포인트 세 가지를 골라 봅니다. PDF로 받고, 프롬프트로 다시 나눠 볼 수 있습니다.</p>
+<div class="phone">
+  <div class="top"><div class="subject">현대시론 · 기말고사 D-5</div><div class="title">정리본</div></div>
+  <div class="body">
+    <div class="chips">
+      <span class="chip">전체 정리본</span><span class="chip on">개념별로</span><span class="chip">헷갈리는 포인트</span>
+    </div>
+    <div class="card"><span class="tag">개념 1 · 강조</span><h3>토속어</h3>
+      <ul><li>평안도 방언 = 공동체의 기억</li><li>한 줄 암기: 토속어는 장식이 아니라 기억의 장치</li></ul></div>
+    <div class="card"><span class="tag">개념 2</span><h3>나열의 구조</h3>
+      <ul><li>음식·사물 나열이 삶의 질서를 보여 줌</li></ul></div>
+    <div class="card"><span class="tag">개념 3</span><h3>사물의 감각</h3>
+      <ul><li>일상 사물을 낯설게 보는 시선</li></ul></div>
+    <button class="btn">PDF로 받기</button>
+  </div>
+  <div class="prompt"><input placeholder="개념별로 더 자세히 나눠줘"><button>보내기</button></div>
+  <div class="tabs">
+    <div><span class="ico">📁</span>자료</div>
+    <div class="on"><span class="ico">📝</span>정리본</div>
+    <div><span class="ico">❓</span>문제은행</div>
+  </div>
+</div>
+</section>
+
+<section class="option">
+<h2>3. 문제은행 (C안)</h2>
+<p>왼쪽 목록에서 개념을 고르고 오른쪽에서 퀴즈를 풉니다. 객관식은 바로 채점, 서술형은 AI가 채점합니다.</p>
+<div class="phone">
+  <div class="top"><div class="subject">문제은행 · 보통 · 3/20</div><div class="title">퀴즈</div></div>
+  <div class="split">
+    <div class="side">
+      <div class="on">토속어</div><div>나열의 구조</div><div>공동체</div><div>사물의 감각</div><div>저항과 절제</div><div>틀린 개념</div>
+    </div>
+    <div class="main">
+      <div class="card"><span class="tag">객관식</span><h3>백석 시에서 평안도 방언의 역할로 가장 알맞은 것은?</h3></div>
+      <div class="file"><b>① 향토색을 더하는 장식</b><span></span></div>
+      <div class="file" style="border:1.5px solid var(--blue-600);background:var(--blue-50)"><b>② 공동체의 기억을 담는 장치</b><span>정답</span></div>
+      <div class="file"><b>③ 표준어 비판 수단</b><span></span></div>
+      <div class="card"><h3>해설</h3><p>강의에서 세 번 강조된 부분입니다.</p></div>
+      <button class="btn">다음 문제</button>
+      <div class="card"><span class="tag">서술형 · AI 채점</span><h3>토속어의 역할을 서술하시오.</h3>
+        <p>답을 쓰면 AI가 점수와 빠진 부분을 알려 줍니다.</p></div>
+    </div>
+  </div>
+  <div class="tabs">
+    <div><span class="ico">📁</span>자료</div>
+    <div><span class="ico">📝</span>정리본</div>
+    <div class="on"><span class="ico">❓</span>문제은행</div>
+  </div>
+</div>
+</section>
+
+</div>
+</body>
+</html>

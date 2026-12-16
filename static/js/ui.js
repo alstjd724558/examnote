@@ -2,11 +2,9 @@
 import { esc, ico } from "./utils.js";
 
 export const MENUS = [
-  { id: "materials", label: "자료 넣기", icon: "📥" },
-  { id: "concepts", label: "개념 정리", icon: "🧩" },
+  { id: "materials", label: "자료", icon: "📁" },
+  { id: "summary", label: "정리본", icon: "📝" },
   { id: "questions", label: "문제은행", icon: "❓" },
-  { id: "transcript", label: "녹음 전사", icon: "🎙️" },
-  { id: "plan", label: "벼락치기 계획", icon: "🔥" },
   { id: "settings", label: "설정", icon: "⚙️" },
 ];
 

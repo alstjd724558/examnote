@@ -3,19 +3,15 @@ import { getState } from "./api.js";
 import { current, newProject, saveNow, setCurrent, state } from "./state.js";
 import { MENUS } from "./ui.js";
 import { ddayLabel, esc, ico, toast } from "./utils.js";
-import { renderConcepts } from "./views/concepts.js";
 import { renderMaterials } from "./views/materials.js";
-import { renderPlan } from "./views/plan.js";
 import { renderQuestions } from "./views/questions.js";
 import { renderSettings } from "./views/settings.js";
-import { renderTranscript } from "./views/transcript.js";
+import { renderSummary } from "./views/summary.js";
 
 const VIEWS = {
   materials: renderMaterials,
-  concepts: renderConcepts,
+  summary: renderSummary,
   questions: renderQuestions,
-  transcript: renderTranscript,
-  plan: renderPlan,
   settings: renderSettings,
 };
 
@@ -84,14 +80,11 @@ function renderTopbar() {
 }
 
 function renderBottomNav() {
-  const mobileMenus = MENUS.filter((m) => m.id !== "settings");
   document.getElementById("bottom-nav").innerHTML =
-    mobileMenus.map((menu) => `
+    MENUS.map((menu) => `
       <button type="button" class="${state.view === menu.id ? "on" : ""}" data-view="${menu.id}">
-        ${ico(menu.icon)}<span>${menu.label.replace("벼락치기 ", "")}</span>
-      </button>`).join("") +
-    `<button type="button" class="${state.view === "settings" ? "on" : ""}" data-view="settings">
-       ${ico("⚙️")}<span>설정</span></button>`;
+        ${ico(menu.icon)}<span>${menu.label}</span>
+      </button>`).join("");
   document.querySelectorAll("#bottom-nav [data-view]").forEach((button) => {
     button.addEventListener("click", () => { state.view = button.dataset.view; render(); });
   });
@@ -120,6 +113,7 @@ function render(keepScroll = false) {
       <p class="small">새 과목을 만들어 주십시오.</p></div>`;
     return;
   }
+  if (!VIEWS[state.view]) state.view = "materials";
   VIEWS[state.view](view, () => render(true));
   window.scrollTo({ top: keepScroll ? scrollY : 0 });
 }

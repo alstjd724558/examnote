@@ -53,6 +53,9 @@ def summary_prompt(project: dict) -> str:
 3. tables: 비교하면 외워지는 개념 쌍이나 분류를 표로 만든다. 없으면 빈 목록.
 4. essay_outlines: 서술형이 나올 법한 주제마다 주장, 근거 목록, 마무리를 쓴다.
 5. checklist: 시험 전날 확인할 목록을 쓴다.
+6. confusing_points: 자주 틀리는 구분, 함정, 비슷한 개념의 차이를 모은다.
+   각 항목에 title(무엇과 무엇을 헷갈리는지), detail(차이와 왜 헷갈리는지),
+   concepts(관련 개념 이름 목록), tip(구분하는 요령 한 줄)을 넣는다.
 
 {COMMON_RULES}"""
 
@@ -120,6 +123,62 @@ def transcribe_prompt(project: dict, file_name: str) -> str:
 {COMMON_RULES}"""
 
 
+def reshape_prompt(project: dict, options: dict) -> str:
+    import json as _json
+    instruction = str(options.get("instruction") or "").strip()
+    summary = project.get("summary") or {}
+    return f"""이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
+
+[시험 정보]
+{_meta_block(project)}
+
+[지금 정리본]
+{_json.dumps(summary, ensure_ascii=False)}
+
+[사용자 지시]
+{instruction}
+
+할 일:
+- 지시를 따르되, 지금 정리본에 있는 사실만 쓴다. 없는 내용을 새로 지어내지 않는다.
+- "개념별로" 지시면 개념을 더 잘게 나누거나 합쳐 개념 카드로 다시 정리한다.
+- "표로 비교" 지시면 tables에 비교표를 채우고 개념 카드는 핵심만 남긴다.
+- "서술형 답안 틀" 지시면 essay_outlines를 채운다.
+- 각 개념의 출처(source)는 지금 정리본의 것을 그대로 유지한다.
+- 출력 형식은 정리본과 같다: strategy, concepts, tables, essay_outlines, checklist,
+  confusing_points(자주 틀리는 구분·함정·비슷한 개념 차이: title, detail, concepts, tip).
+  지금 정리본에 confusing_points가 없으면 개념들의 trap과 related를 보고 새로 만든다.
+
+{COMMON_RULES}"""
+
+
+def grade_essay_prompt(project: dict, options: dict) -> str:
+    question = options.get("_question") or {}
+    student = str(options.get("answer_text") or "").strip()
+    return f"""서술형 답안을 채점한다.
+
+[시험 정보]
+{_meta_block(project)}
+
+[문제]
+- 개념: {question.get("concept", "")}
+- 문제: {question.get("question", "")}
+- 모범 답안 뼈대: {question.get("answer", "")}
+- 채점 기준: {question.get("explanation", "")}
+
+[학생 답안]
+{student}
+
+할 일:
+1. score: 0~100 정수. 핵심 개념을 맞게 썼으면 높게, 틀린 내용을 썼으면 낮게 준다.
+   빈 답안이나 문제와 무관한 답안은 0점이다.
+2. correct_points: 학생이 맞게 쓴 핵심을 짧게 목록으로 쓴다.
+3. missing_points: 빠졌거나 틀린 핵심을 짧게 목록으로 쓴다.
+4. model_answer: 모범 답안을 학생이 그대로 외울 수 있게 완성된 문장으로 쓴다.
+5. comment: 한두 문장으로 총평을 쓴다.
+
+{COMMON_RULES}"""
+
+
 def plan_prompt(project: dict, options: dict) -> str:
     summary = project.get("summary") or {}
     concepts = summary.get("concepts") or []
@@ -173,6 +232,7 @@ SUMMARY_SCHEMA = _s(
     tables=_arr(_s(title=STR, headers=STR_LIST, rows=_arr(STR_LIST))),
     essay_outlines=_arr(_s(topic=STR, thesis=STR, points=STR_LIST, conclusion=STR)),
     checklist=STR_LIST,
+    confusing_points=_arr(_s(title=STR, detail=STR, concepts=STR_LIST, tip=STR)),
 )
 
 QUESTIONS_SCHEMA = _s(questions=_arr(_s(
@@ -186,6 +246,14 @@ TRANSCRIPT_SCHEMA = _s(
     summary=STR,
 )
 
+GRADE_SCHEMA = _s(
+    score={"type": "INTEGER"},
+    correct_points=STR_LIST,
+    missing_points=STR_LIST,
+    model_answer=STR,
+    comment=STR,
+)
+
 PLAN_SCHEMA = _s(
     days=_arr(_s(date=STR, label=STR, goal=STR, tasks=STR_LIST)),
     last_day=STR_LIST,
@@ -197,6 +265,8 @@ SCHEMAS = {
     "questions": QUESTIONS_SCHEMA,
     "transcribe": TRANSCRIPT_SCHEMA,
     "plan": PLAN_SCHEMA,
+    "reshape": SUMMARY_SCHEMA,
+    "grade_essay": GRADE_SCHEMA,
 }
 
 
@@ -209,6 +279,10 @@ def prompt_for(action: str, project: dict, options: dict, file_name: str = "") -
         return transcribe_prompt(project, file_name)
     if action == "plan":
         return plan_prompt(project, options)
+    if action == "reshape":
+        return reshape_prompt(project, options)
+    if action == "grade_essay":
+        return grade_essay_prompt(project, options)
     raise ValueError(f"알 수 없는 작업입니다: {action}")
 
 
