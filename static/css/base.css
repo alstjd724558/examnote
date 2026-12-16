@@ -1,0 +1,33 @@
+/* 기본값. 색은 palette.css 변수만 쓴다. */
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:16px}
+body{
+  font-family:"Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;
+  background:var(--bg);color:var(--text);line-height:1.55;
+  -webkit-tap-highlight-color:transparent;
+}
+.ico{font-family:Tossface,"Apple Color Emoji","Segoe UI Emoji",sans-serif;font-style:normal}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--blue-600)}
+h1{font-size:1.35rem;letter-spacing:-.02em}
+h2{font-size:1.1rem;letter-spacing:-.01em}
+h3{font-size:1rem}
+.muted{color:var(--text-2)}
+.small{font-size:.85rem}
+.label{display:block;font-size:.78rem;font-weight:800;color:var(--text-3);letter-spacing:.03em;margin-bottom:5px}
+.input,select.input,textarea.input{
+  width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  padding:10px 12px;outline:none;
+}
+.input:focus{border-color:var(--blue-600);box-shadow:0 0 0 3px var(--blue-100)}
+textarea.input{resize:vertical;min-height:64px}
+#toast{
+  position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);
+  background:var(--text);color:var(--bg);padding:11px 18px;border-radius:12px;
+  font-weight:700;font-size:.92rem;opacity:0;pointer-events:none;transition:.2s;z-index:90;
+  max-width:min(92vw,520px);text-align:center;
+}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.error{background:var(--danger);color:var(--on-blue)}
+@media(min-width:861px){#toast{bottom:28px}}

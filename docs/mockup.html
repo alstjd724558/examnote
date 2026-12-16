@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시험노트 AI — UI 목업 3안</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/toss/tossface/dist/tossface.css">
+<style>
+  /* 색표 — palette.css와 같은 값. 이 밖의 색은 쓰지 않는다.
+     메인 파랑 #0B6CF2 하나, 진하기만 바꾼다. 빨강은 경고에만. */
+  :root{
+    --blue-700:#0958C7;--blue-600:#0B6CF2;--blue-500:#3D8BFF;--blue-300:#9CC6FF;--blue-100:#DCEBFE;--blue-50:#EEF5FE;
+    --bg:#F7F9FC;--surface:#FFFFFF;--surface-2:#F1F5FA;--line:#DCE4EF;
+    --text:#1B2738;--text-2:#5B6B82;--text-3:#8A99AF;
+    --danger:#D92D20;--danger-bg:#FEF1F0;--on-blue:#FFFFFF;
+  }
+  [data-theme="dark"]{
+    --blue-700:#3D8BFF;--blue-600:#4C96FF;--blue-500:#7FB3FF;--blue-300:#3D5A85;--blue-100:#1D3560;--blue-50:#16294A;
+    --bg:#101A28;--surface:#162335;--surface-2:#1B2B42;--line:#263A55;
+    --text:#E8EEF7;--text-2:#A9BACD;--text-3:#71869E;
+    --danger:#FF7A6E;--danger-bg:#3A1D1B;--on-blue:#FFFFFF;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif;background:var(--bg);color:var(--text);padding:28px 22px 60px}
+  .ico{font-family:Tossface,"Apple Color Emoji","Segoe UI Emoji",sans-serif;font-style:normal}
+  header{max-width:1500px;margin:0 auto 16px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+  h1{font-size:26px;letter-spacing:-.02em}
+  header p{color:var(--text-2);font-size:14px;margin-top:6px;line-height:1.55}
+  .theme-toggle{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px}
+  .theme-toggle button{border:0;background:transparent;font:inherit;font-weight:800;font-size:13px;color:var(--text-2);padding:8px 16px;border-radius:8px;cursor:pointer}
+  .theme-toggle button.on{background:var(--surface);color:var(--blue-600);box-shadow:0 1px 4px rgba(27,39,56,.12)}
+  #picked{display:none;max-width:1500px;margin:0 auto 16px;background:var(--blue-600);color:var(--on-blue);border-radius:12px;padding:13px 16px;font-size:14px;font-weight:800}
+  .palette{max-width:1500px;margin:0 auto 20px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 16px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+  .palette b{font-size:13px}
+  .sw{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-2);font-weight:700}
+  .sw i{width:20px;height:20px;border-radius:6px;border:1px solid var(--line);display:block}
+  .grid{max-width:1500px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(350px,1fr));gap:20px;align-items:start}
+  @media(max-width:1180px){.grid{grid-template-columns:1fr}}
+  .option{background:var(--surface);border:2px solid var(--line);border-radius:20px;padding:18px}
+  .option.selected{border-color:var(--blue-600)}
+  .opt-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
+  .opt-head h2{font-size:18px;letter-spacing:-.01em}
+  .opt-head h2 span{color:var(--blue-600)}
+  .opt-desc{font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:14px;min-height:42px}
+  .zoom{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:7px 11px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;color:var(--blue-600);white-space:nowrap}
+  .zoom:hover{background:var(--blue-50)}
+  .screen{border:1px solid var(--line);border-radius:14px;overflow:hidden;height:680px;background:var(--bg);font-size:12.5px;display:flex;flex-direction:column}
+  .pros{margin:14px 2px 12px;font-size:13px;line-height:1.75;color:var(--text-2)}
+  .pros b{color:var(--text)}
+  .pick{width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-size:14.5px;font-weight:800;cursor:pointer;background:var(--blue-50);color:var(--blue-600)}
+  .pick:hover{background:var(--blue-100)}
+  .option.selected .pick{background:var(--blue-600);color:var(--on-blue)}
+
+  .btn{display:inline-flex;align-items:center;gap:6px;background:var(--blue-600);color:var(--on-blue);border-radius:9px;padding:8px 13px;font-weight:800;font-size:12.5px}
+  .btn.ghost{background:var(--surface);color:var(--blue-600);border:1px solid var(--line)}
+  .chip{display:inline-block;padding:3px 8px;border-radius:999px;background:var(--blue-50);color:var(--blue-700);font-weight:700;font-size:11px}
+  .chip.solid{background:var(--blue-600);color:var(--on-blue)}
+  .chip.danger{background:var(--danger-bg);color:var(--danger)}
+  .label{font-size:11px;font-weight:800;color:var(--text-3);letter-spacing:.04em;margin-bottom:6px}
+  .input{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 11px;line-height:1.5;color:var(--text)}
+  .bar{height:8px;background:var(--blue-100);border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--blue-600);border-radius:99px}
+  .drop{border:1.6px dashed var(--blue-300);border-radius:12px;background:var(--surface);padding:14px;text-align:center}
+  .drop .ico{font-size:22px;display:block;margin-bottom:5px}
+  .drop b{display:block;font-size:13px;color:var(--text);margin-bottom:3px}
+  .drop span{color:var(--text-2);font-size:11.5px;line-height:1.5}
+  .file{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .file b{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:185px}
+  .file span{color:var(--text-2);font-size:11px}
+  .concept{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--blue-600);border-radius:11px;padding:11px 12px}
+  .concept h4{font-size:13px;margin-bottom:4px}
+  .concept p{color:var(--text-2);line-height:1.6;font-size:12px}
+  .seg{display:flex;background:var(--surface-2);border-radius:10px;padding:3px;gap:3px}
+  .seg div{flex:1;text-align:center;padding:7px 2px;border-radius:8px;font-weight:700;color:var(--text-2);font-size:12px}
+  .seg div.on{background:var(--surface);color:var(--blue-600);box-shadow:0 1px 4px rgba(27,39,56,.12)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+  /* A안 사이드바형 */
+  .a-wrap{display:flex;flex:1;min-height:0}
+  .a-side{width:132px;background:var(--surface);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:4px;flex-shrink:0}
+  .a-logo{font-weight:900;font-size:15px;letter-spacing:-.02em;margin-bottom:2px}
+  .a-logo small{display:block;color:var(--blue-600);font-size:10px;font-weight:800;margin-top:2px;letter-spacing:.06em}
+  .a-side .label{margin:14px 4px 4px}
+  .a-item{padding:8px 9px;border-radius:8px;font-weight:700;font-size:12px;display:flex;justify-content:space-between;align-items:center;color:var(--text-2)}
+  .a-item.on{background:var(--blue-50);color:var(--blue-700)}
+  .a-item em{font-style:normal;color:var(--blue-600);font-size:11px;font-weight:800}
+  .a-main{flex:1;padding:16px;overflow:hidden;display:flex;flex-direction:column;gap:11px}
+  .a-title{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .a-title h3{font-size:17px;letter-spacing:-.02em}
+  .a-title p{color:var(--text-2);margin-top:3px;font-size:11.5px;line-height:1.5}
+  .dday{background:var(--blue-600);color:var(--on-blue);border-radius:11px;padding:8px 12px;text-align:center;flex-shrink:0}
+  .dday b{font-size:17px;display:block;line-height:1}
+  .dday span{font-size:10px;font-weight:700;opacity:.85}
+
+  /* B안 상단 탭형 */
+  .b-top{background:var(--surface);border-bottom:1px solid var(--line);padding:13px 16px 0}
+  .b-top-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:11px}
+  .b-logo{font-weight:900;font-size:15px}
+  .b-tabs{display:flex;gap:2px}
+  .b-tab{padding:8px 10px;font-weight:800;color:var(--text-2);border-bottom:3px solid transparent;font-size:12.5px;white-space:nowrap}
+  .b-tab.on{color:var(--blue-600);border-color:var(--blue-600)}
+  .b-main{flex:1;padding:15px 16px;display:flex;flex-direction:column;gap:11px;overflow:hidden}
+  .b-cols{display:grid;grid-template-columns:1fr 1.15fr;gap:11px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:9px}
+  .panel h4{font-size:13px}
+  .q{background:var(--blue-50);border:1px solid var(--blue-100);border-radius:12px;padding:13px}
+  .q p{line-height:1.65;font-size:12.5px;margin:7px 0 10px}
+  .q .opts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .q .opts div{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:11.5px;font-weight:700;color:var(--text-2)}
+  .q .opts div.right{background:var(--blue-600);color:var(--on-blue);border-color:var(--blue-600)}
+
+  /* C안 대시보드형 */
+  .c-main{flex:1;padding:16px;display:flex;flex-direction:column;gap:11px;overflow:hidden}
+  .c-hero{background:var(--blue-50);border:1px solid var(--blue-100);border-radius:14px;padding:15px;display:flex;justify-content:space-between;align-items:flex-end}
+  .c-hero p{color:var(--blue-700);font-weight:800;font-size:11.5px}
+  .c-hero h3{font-size:18px;letter-spacing:-.02em;margin-top:4px;line-height:1.35}
+  .c-dday{text-align:right;color:var(--blue-600)}
+  .c-dday b{font-size:32px;line-height:1}
+  .c-dday span{display:block;color:var(--text-2);font-size:11px;font-weight:700;margin-top:3px}
+  .c-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px}
+  .stat b{font-size:19px;color:var(--blue-600);display:block}
+  .stat span{color:var(--text-2);font-size:11px;font-weight:700}
+  .todo{display:flex;gap:9px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+  .box{width:17px;height:17px;border:2px solid var(--blue-300);border-radius:5px;flex-shrink:0;margin-top:1px}
+  .box.done{background:var(--blue-600);border-color:var(--blue-600);color:var(--on-blue);text-align:center;font-size:11px;line-height:15px;font-weight:900}
+  .todo b{font-size:12.5px;display:block}
+  .todo span{color:var(--text-2);font-size:11.5px}
+  .weak{display:flex;flex-wrap:wrap;gap:6px}
+
+  #overlay{display:none;position:fixed;inset:0;background:rgba(16,26,40,.6);z-index:50;padding:26px;overflow:auto}
+  #overlay .inner{max-width:880px;margin:0 auto;background:var(--surface);border-radius:18px;padding:18px}
+  #overlay .screen{height:82vh;font-size:14.5px}
+  #overlay .close{float:right;margin-bottom:10px}
+  footer{max-width:1500px;margin:18px auto 0;color:var(--text-2);font-size:13px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>시험노트 AI — UI 목업 3안</h1>
+    <p>같은 기능을 세 가지 화면 구조로 그렸습니다. 고르기 전에는 앱에 넣지 않습니다.<br>위쪽에서 라이트와 다크를 바꿔 보실 수 있습니다. 다크도 같은 색표 값만 바꾼 것입니다.</p>
+  </div>
+  <div class="theme-toggle">
+    <button id="t-light" class="on" onclick="theme('light')">라이트</button>
+    <button id="t-dark" onclick="theme('dark')">다크</button>
+  </div>
+</header>
+
+<div id="picked"></div>
+
+<div class="palette">
+  <b>색표</b>
+  <span class="sw"><i style="background:#0B6CF2"></i>메인 파랑 #0B6CF2</span>
+  <span class="sw"><i style="background:#0958C7"></i>진한 파랑 #0958C7</span>
+  <span class="sw"><i style="background:#DCEBFE"></i>연한 파랑 #DCEBFE</span>
+  <span class="sw"><i style="background:#EEF5FE"></i>가장 연한 파랑 #EEF5FE</span>
+  <span class="sw"><i style="background:#F7F9FC"></i>배경 #F7F9FC</span>
+  <span class="sw"><i style="background:#5B6B82"></i>글자 회색 #5B6B82</span>
+  <span class="sw"><i style="background:#D92D20"></i>경고 빨강 #D92D20 (경고에만)</span>
+</div>
+
+<div class="grid">
+
+  <!-- A안 -->
+  <section class="option" id="opt-a">
+    <div class="opt-head"><h2><span>A안</span> 사이드바형</h2><button class="zoom" onclick="zoom('opt-a')">크게 보기</button></div>
+    <p class="opt-desc">왼쪽에 과목과 메뉴를 고정합니다. 과목이 여러 개일 때 오가기 쉽고, Lyra AI와 같은 결입니다.</p>
+    <div class="screen">
+      <div class="a-wrap">
+        <aside class="a-side">
+          <div class="a-logo"><span class="ico">📘</span> 시험노트 AI<small>EXAMNOTE</small></div>
+          <div class="label">과목</div>
+          <div class="a-item on">현대한국시론 <em>D-5</em></div>
+          <div class="a-item">국어학개론 <em>D-7</em></div>
+          <div class="a-item">고전소설론 <em>D-9</em></div>
+          <div class="label">메뉴</div>
+          <div class="a-item on"><span><span class="ico">📥</span> 자료 넣기</span></div>
+          <div class="a-item"><span><span class="ico">🧩</span> 개념 정리</span></div>
+          <div class="a-item"><span><span class="ico">❓</span> 문제은행</span></div>
+          <div class="a-item"><span><span class="ico">🎙️</span> 녹음 전사</span></div>
+          <div class="a-item"><span><span class="ico">🔥</span> 벼락치기 계획</span></div>
+        </aside>
+        <main class="a-main">
+          <div class="a-title">
+            <div><h3>현대한국시론 기말고사</h3><p>12월 22일 10:30 · 서술형 3문항 + 단답 10문항<br>오픈북 아님 · 범위 7~14주차</p></div>
+            <div class="dday"><b>D-5</b><span>남은 날</span></div>
+          </div>
+          <div class="two">
+            <div class="drop"><span class="ico">📄</span><b>수업 PDF 넣기</b><span>강의자료 · 교재 · 기출<br>여러 개 한 번에</span></div>
+            <div class="drop"><span class="ico">🎙️</span><b>강의 녹음 넣기</b><span>mp3 · m4a · wav<br>전사와 강조 구간 추출</span></div>
+          </div>
+          <div class="file"><div><b><span class="ico">📄</span> 10주차_백석과_모더니즘.pdf</b><span>강의자료 · 24쪽</span></div><span class="chip solid">꼭 반영</span></div>
+          <div class="file"><div><b><span class="ico">🎙️</span> 12월10일_강의녹음.m4a</b><span>녹음 · 1시간 12분</span></div><span class="chip">강조 6곳</span></div>
+          <div>
+            <div class="label">교수 강조 포인트</div>
+            <div class="input">백석의 방언 사용은 꼭 나온다고 함. 김기택은 제외 범위. 서술형은 작품 비교로 낸다고 예고.</div>
+          </div>
+          <div class="concept">
+            <h4>개념 미리보기 · 방언의 시적 기능 <span class="chip solid">강조</span></h4>
+            <p>정의, 작품 예시, 헷갈리는 지점, 예상 서술형 답안 뼈대를 개념마다 따로 정리합니다.</p>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:auto">
+            <span class="btn" style="flex:1;justify-content:center;padding:11px">개념별 정리본 만들기</span>
+            <span class="btn ghost" style="padding:11px 14px">문제은행</span>
+          </div>
+        </main>
+      </div>
+    </div>
+    <p class="pros"><b>좋은 점</b> 과목 전환이 빠릅니다. 메뉴 위치가 안 바뀝니다.<br><b>아쉬운 점</b> 작업 공간이 좁아집니다. 과목이 하나면 왼쪽이 놉니다.</p>
+    <button class="pick" onclick="pick('a','A안 사이드바형')">A안으로 하기</button>
+  </section>
+
+  <!-- B안 -->
+  <section class="option" id="opt-b">
+    <div class="opt-head"><h2><span>B안</span> 상단 탭형</h2><button class="zoom" onclick="zoom('opt-b')">크게 보기</button></div>
+    <p class="opt-desc">메뉴를 위에 두고 화면을 넓게 씁니다. 자료 넣기와 문제 풀기처럼 한 화면에 오래 머무는 작업에 맞습니다.</p>
+    <div class="screen">
+      <div class="b-top">
+        <div class="b-top-row">
+          <div class="b-logo"><span class="ico">📘</span> 시험노트 AI</div>
+          <div><span class="chip">현대한국시론</span> <span class="chip solid">D-5</span></div>
+        </div>
+        <div class="b-tabs">
+          <div class="b-tab on"><span class="ico">📥</span> 자료 넣기</div>
+          <div class="b-tab"><span class="ico">🧩</span> 개념 정리</div>
+          <div class="b-tab"><span class="ico">❓</span> 문제은행</div>
+          <div class="b-tab"><span class="ico">🎙️</span> 녹음 전사</div>
+          <div class="b-tab"><span class="ico">🔥</span> 계획</div>
+        </div>
+      </div>
+      <main class="b-main">
+        <div class="b-cols">
+          <div class="panel">
+            <h4>시험 정보</h4>
+            <div><div class="label">시험일</div><div class="input">12월 22일 10:30</div></div>
+            <div><div class="label">형식</div><div class="input">서술형 3 + 단답 10</div></div>
+            <div><div class="label">범위</div><div class="input">7주차부터 14주차까지</div></div>
+            <div><div class="label">제외 범위</div><div class="input">김기택 단원 전체</div></div>
+          </div>
+          <div class="panel">
+            <h4>넣은 자료 5개</h4>
+            <div class="file"><div><b><span class="ico">📄</span> 10주차_백석과_모더니즘.pdf</b><span>강의자료</span></div><span class="chip solid">꼭 반영</span></div>
+            <div class="file"><div><b><span class="ico">📄</span> 작년_기말_기출.pdf</b><span>기출 · 형식 참고</span></div><span class="chip">반영</span></div>
+            <div class="file"><div><b><span class="ico">🎙️</span> 12월10일_강의녹음.m4a</b><span>녹음 · 강조 6곳</span></div><span class="chip">강조</span></div>
+            <div class="drop" style="padding:10px"><b style="font-size:12px">PDF나 녹음을 여기로 끌어다 놓기</b></div>
+          </div>
+        </div>
+        <div>
+          <div class="label">교수 강조 포인트</div>
+          <div class="input">백석의 방언 사용은 꼭 나온다고 함. 서술형은 작품 비교로 낸다고 예고.</div>
+        </div>
+        <div>
+          <div class="label">문제은행 난이도</div>
+          <div class="seg"><div>쉬움</div><div>보통</div><div class="on">어려움</div><div>교수 스타일</div></div>
+        </div>
+        <div class="q">
+          <span class="chip solid">예상 문제 · 서술형 대비</span>
+          <p>백석 시에서 방언이 단순한 지역색을 넘어 어떤 기능을 하는지, 작품 하나를 들어 설명하시오.</p>
+          <div class="opts"><div>답안 뼈대 보기</div><div class="right">채점 기준 보기</div></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:auto">
+          <span class="btn" style="flex:1;justify-content:center;padding:11px">정리본과 문제은행 만들기</span>
+        </div>
+      </main>
+    </div>
+    <p class="pros"><b>좋은 점</b> 화면이 넓어 자료와 결과를 나란히 보기 좋습니다.<br><b>아쉬운 점</b> 과목이 늘면 위쪽이 복잡해집니다.</p>
+    <button class="pick" onclick="pick('b','B안 상단 탭형')">B안으로 하기</button>
+  </section>
+
+  <!-- C안 -->
+  <section class="option" id="opt-c">
+    <div class="opt-head"><h2><span>C안</span> 대시보드형</h2><button class="zoom" onclick="zoom('opt-c')">크게 보기</button></div>
+    <p class="opt-desc">열면 남은 날, 진도, 약한 개념부터 보입니다. 시험이 닥쳤을 때 오늘 뭘 할지가 바로 정해집니다.</p>
+    <div class="screen">
+      <main class="c-main">
+        <div class="c-hero">
+          <div><p>현대한국시론 기말고사</p><h3>오늘은 백석 단원을<br>끝내는 날입니다</h3></div>
+          <div class="c-dday"><b>D-5</b><span>12월 22일 10:30</span></div>
+        </div>
+        <div class="c-stats">
+          <div class="stat"><b>24개</b><span>개념 정리됨</span></div>
+          <div class="stat"><b>68%</b><span>외운 개념</span></div>
+          <div class="stat"><b>12개</b><span>오답 다시 풀기</span></div>
+        </div>
+        <div class="panel" style="gap:8px">
+          <h4>오늘 할 일</h4>
+          <div class="todo"><div class="box done">✓</div><div><b>백석 개념 카드 6개 외우기</b><span>강조 표시된 개념부터</span></div></div>
+          <div class="todo"><div class="box"></div><div><b>어려움 문제 15개 풀기</b><span>틀린 개념은 자동으로 약점에 쌓입니다</span></div></div>
+          <div class="todo"><div class="box"></div><div><b>녹음 강조 구간 6곳 다시 듣기</b><span>전사에서 바로 그 위치로 이동</span></div></div>
+        </div>
+        <div class="panel" style="gap:8px">
+          <h4>약한 개념 <span class="chip danger">주의</span></h4>
+          <div class="weak">
+            <span class="chip danger">방언의 시적 기능</span><span class="chip danger">모더니즘과 리얼리즘</span>
+            <span class="chip">이미지즘</span><span class="chip">화자의 거리</span><span class="chip">객관적 상관물</span>
+          </div>
+          <div class="bar"><i style="width:68%"></i></div>
+        </div>
+        <div class="two" style="margin-top:auto">
+          <div class="drop"><span class="ico">📄</span><b>PDF 넣기</b><span>강의자료 · 기출</span></div>
+          <div class="drop"><span class="ico">🎙️</span><b>녹음 넣기</b><span>전사 · 강조 추출</span></div>
+        </div>
+        <span class="btn" style="justify-content:center;padding:11px">새 정리본 만들기</span>
+      </main>
+    </div>
+    <p class="pros"><b>좋은 점</b> 시험 직전 동기가 생깁니다. 약점이 한눈에 보입니다.<br><b>아쉬운 점</b> 자료를 많이 넣고 고치는 작업은 한 단계 더 들어갑니다.</p>
+    <button class="pick" onclick="pick('c','C안 대시보드형')">C안으로 하기</button>
+  </section>
+</div>
+
+<footer>
+  섞는 것도 됩니다. 예를 들어 A안 구조에 C안 첫 화면을 넣는 식입니다.<br>
+  색은 색표 파일(palette.css)에 모아 뒀고, 이 목업도 그 값만 씁니다. 아이콘은 토스페이스, 글자는 프리텐다드입니다.<br>
+  고른 목업 파일은 남겨 두고, 나중에 “목업 보고 맞춰”라고 하시면 이 화면을 기준으로 고칩니다.
+</footer>
+
+<div id="overlay" onclick="if(event.target===this)this.style.display='none'">
+  <div class="inner">
+    <button class="zoom close" onclick="document.getElementById('overlay').style.display='none'">닫기</button>
+    <div id="overlay-body"></div>
+  </div>
+</div>
+
+<script>
+function theme(name){
+  document.documentElement.setAttribute('data-theme',name);
+  document.getElementById('t-light').classList.toggle('on',name==='light');
+  document.getElementById('t-dark').classList.toggle('on',name==='dark');
+}
+function zoom(id){
+  var screen=document.querySelector('#'+id+' .screen').cloneNode(true);
+  var body=document.getElementById('overlay-body');
+  body.innerHTML='';
+  body.appendChild(screen);
+  document.getElementById('overlay').style.display='block';
+}
+function pick(id,name){
+  document.querySelectorAll('.option').forEach(function(el){el.classList.remove('selected')});
+  document.getElementById('opt-'+id).classList.add('selected');
+  var p=document.getElementById('picked');
+  p.style.display='block';
+  p.textContent=name+' 선택됨 — 채팅에서 그대로 알려 주십시오';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+</script>
+</body>
+</html>

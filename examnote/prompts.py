@@ -1,0 +1,216 @@
+"""AI 지시문과 출력 형식. 자료에 없는 내용은 만들지 않게 묶는다."""
+from __future__ import annotations
+
+import json
+
+COMMON_RULES = """규칙:
+- 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
+- 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
+- 교수 강조 포인트는 가장 무겁게 반영하고, 제외 범위는 정리와 문제에서 뺀다.
+- 한국어로 쓴다. 번역투를 피하고 짧고 분명하게 쓴다.
+- 출력은 요구한 JSON 형식만 낸다. 설명 문장을 JSON 밖에 붙이지 않는다."""
+
+
+def _meta_block(project: dict) -> str:
+    m = project.get("meta", {})
+    rows = [
+        ("과목", m.get("subject")), ("교수", m.get("professor")),
+        ("시험 종류", m.get("exam_type")), ("시험일", m.get("exam_date")),
+        ("시험 시간", m.get("exam_time")), ("범위", m.get("scope")),
+        ("형식", m.get("format")), ("오픈북", m.get("open_book")),
+        ("목표", m.get("target")), ("하루 공부 시간", m.get("hours_per_day")),
+        ("교수 강조 포인트", m.get("emphasis")), ("제외 범위", m.get("excluded")),
+        ("내 약점", m.get("weakness")), ("추가 메모", m.get("notes")),
+    ]
+    lines = [f"- {k}: {v}" for k, v in rows if str(v or "").strip()]
+    return "\n".join(lines) or "- (입력 없음)"
+
+
+def _files_block(project: dict) -> str:
+    lines = []
+    for f in project.get("files", []):
+        mark = "꼭 반영" if f.get("priority") else "반영"
+        lines.append(f"- {f.get('name')} ({f.get('category')}, {f.get('kind')}, {mark})")
+    return "\n".join(lines) or "- (첨부 자료 없음)"
+
+
+def summary_prompt(project: dict) -> str:
+    return f"""대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
+
+[시험 정보]
+{_meta_block(project)}
+
+[첨부 자료]
+{_files_block(project)}
+
+할 일:
+1. strategy: 남은 기간에 무엇을 먼저 볼지, 시험 형식에 맞춘 공략법을 쓴다.
+2. concepts: 핵심 개념을 빠짐없이 개념별로 나눈다. importance는 "상/중/하" 중 하나.
+   각 개념에 정의, 핵심(core 목록), 왜 중요한지(why), 교수 강조 근거(emphasis_evidence),
+   헷갈리는 지점(trap), 관련 개념(related), 나올 법한 출제 형태(likely_form),
+   한 줄 암기(memory_line), 스스로 확인할 질문(self_check), 출처(source)를 넣는다.
+   강조 포인트와 녹음에서 반복된 개념은 importance를 "상"으로 둔다.
+3. tables: 비교하면 외워지는 개념 쌍이나 분류를 표로 만든다. 없으면 빈 목록.
+4. essay_outlines: 서술형이 나올 법한 주제마다 주장, 근거 목록, 마무리를 쓴다.
+5. checklist: 시험 전날 확인할 목록을 쓴다.
+
+{COMMON_RULES}"""
+
+
+def questions_prompt(project: dict, options: dict) -> str:
+    summary = project.get("summary") or {}
+    concepts = summary.get("concepts") or []
+    concept_lines = "\n".join(
+        f"- {c.get('name')} (중요도 {c.get('importance')}): {c.get('definition', '')}"
+        for c in concepts if isinstance(c, dict)
+    ) or "- (개념 정리 없음. 첨부 자료와 강조 포인트로 만든다.)"
+    count = max(1, min(50, int(options.get("count") or 10)))
+    difficulty = options.get("difficulty") or "보통"
+    qtype = options.get("qtype") or "혼합"
+    focus = options.get("focus") or ""
+    return f"""대학교 시험 대비 문제은행을 만든다.
+
+[시험 정보]
+{_meta_block(project)}
+
+[개념 목록]
+{concept_lines}
+
+[만들 문제]
+- 개수: {count}개
+- 난이도: {difficulty}
+- 유형: {qtype}
+- 집중할 개념: {focus or "전체에서 골고루"}
+
+난이도 기준:
+- 쉬움: 정의를 그대로 묻는다.
+- 보통: 개념을 구분하거나 예를 고르게 한다.
+- 어려움: 두 개념을 비교하거나 낯선 사례에 적용하게 한다. 오답 선택지도 그럴듯하게 만든다.
+- 교수 스타일: 강조 포인트와 기출 형식을 따라, 수업에서 다룬 예시와 표현을 쓴다.
+
+유형 기준:
+- 객관식: 선택지 5개, 정답 하나. answer에는 정답 선택지의 번호(1~5)를 문자열로 적는다.
+- 단답: answer에 핵심 답을 짧게 적는다.
+- 빈칸: 문제 속 빈칸은 "____"로 표시하고 answer에 들어갈 말을 적는다.
+- 참거짓: answer는 "참" 또는 "거짓".
+- 서술형: answer에 모범 답안 뼈대를 적고, explanation에 채점 기준을 적는다.
+- 혼합: 위 유형을 섞는다. choices는 객관식이 아니면 빈 목록.
+
+각 문제에 concept(개념 이름), type, difficulty, question, choices, answer,
+explanation(왜 그 답인지), source(근거 자료와 위치)를 넣는다.
+정답이 하나로 정해지는지 스스로 검산한 뒤 낸다.
+
+{COMMON_RULES}"""
+
+
+def transcribe_prompt(project: dict, file_name: str) -> str:
+    return f"""강의 녹음을 전사한다. 파일 이름은 {file_name}이다.
+
+[시험 정보]
+{_meta_block(project)}
+
+할 일:
+1. segments: 시간 구간별로 나눠 전사한다. time은 "12:34" 형식의 시작 시간.
+   교수님이 중요하다고 말하거나, 반복하거나, 시험을 언급한 구간은 emphasis를 true로 하고
+   note에 그 이유를 짧게 적는다. 알아듣기 어려운 말은 [불명확]으로 표시한다.
+   없는 말을 지어내지 않는다.
+2. emphasis_points: 강조 구간에서 뽑은 핵심 포인트를 목록으로 쓴다.
+3. summary: 강의 전체를 다섯 문장 안으로 요약한다.
+
+{COMMON_RULES}"""
+
+
+def plan_prompt(project: dict, options: dict) -> str:
+    summary = project.get("summary") or {}
+    concepts = summary.get("concepts") or []
+    weak = [name for name, done in (project.get("mastered") or {}).items() if not done]
+    attempts = project.get("attempts") or {}
+    wrong = sum(1 for a in attempts.values() if isinstance(a, dict) and a.get("correct") is False)
+    concept_lines = "\n".join(
+        f"- {c.get('name')} (중요도 {c.get('importance')})" for c in concepts if isinstance(c, dict)
+    ) or "- (개념 정리 없음)"
+    return f"""시험까지 남은 기간의 공부 계획을 짠다.
+
+[시험 정보]
+{_meta_block(project)}
+
+[개념 목록]
+{concept_lines}
+
+- 아직 못 외운 개념: {", ".join(weak) if weak else "기록 없음"}
+- 틀린 문제 수: {wrong}개
+- 오늘 날짜: {options.get("today", "")}
+
+할 일:
+1. days: 오늘부터 시험 전날까지 날짜별로 나눈다. 각 날에 목표(goal)와 할 일(tasks)을 넣는다.
+   하루 공부 시간을 넘기지 않게 잡고, 중요도 "상" 개념과 약한 개념을 앞에 둔다.
+   마지막 이틀은 새 개념보다 문제 풀이와 오답 복습에 쓴다.
+2. last_day: 시험 당일 아침에 볼 것만 짧게 쓴다.
+3. warnings: 시간이 모자라면 버릴 것과 지킬 것을 분명히 쓴다.
+
+{COMMON_RULES}"""
+
+
+def _s(**props):
+    return {"type": "OBJECT", "properties": props, "required": list(props)}
+
+
+def _arr(item):
+    return {"type": "ARRAY", "items": item}
+
+
+STR = {"type": "STRING"}
+STR_LIST = _arr(STR)
+BOOL = {"type": "BOOLEAN"}
+
+SUMMARY_SCHEMA = _s(
+    strategy=STR,
+    concepts=_arr(_s(
+        name=STR, importance=STR, definition=STR, core=STR_LIST, why=STR,
+        emphasis_evidence=STR, trap=STR, related=STR_LIST, likely_form=STR,
+        memory_line=STR, self_check=STR, source=STR,
+    )),
+    tables=_arr(_s(title=STR, headers=STR_LIST, rows=_arr(STR_LIST))),
+    essay_outlines=_arr(_s(topic=STR, thesis=STR, points=STR_LIST, conclusion=STR)),
+    checklist=STR_LIST,
+)
+
+QUESTIONS_SCHEMA = _s(questions=_arr(_s(
+    concept=STR, type=STR, difficulty=STR, question=STR, choices=STR_LIST,
+    answer=STR, explanation=STR, source=STR,
+)))
+
+TRANSCRIPT_SCHEMA = _s(
+    segments=_arr(_s(time=STR, text=STR, emphasis=BOOL, note=STR)),
+    emphasis_points=STR_LIST,
+    summary=STR,
+)
+
+PLAN_SCHEMA = _s(
+    days=_arr(_s(date=STR, label=STR, goal=STR, tasks=STR_LIST)),
+    last_day=STR_LIST,
+    warnings=STR_LIST,
+)
+
+SCHEMAS = {
+    "summary": SUMMARY_SCHEMA,
+    "questions": QUESTIONS_SCHEMA,
+    "transcribe": TRANSCRIPT_SCHEMA,
+    "plan": PLAN_SCHEMA,
+}
+
+
+def prompt_for(action: str, project: dict, options: dict, file_name: str = "") -> str:
+    if action == "summary":
+        return summary_prompt(project)
+    if action == "questions":
+        return questions_prompt(project, options)
+    if action == "transcribe":
+        return transcribe_prompt(project, file_name)
+    if action == "plan":
+        return plan_prompt(project, options)
+    raise ValueError(f"알 수 없는 작업입니다: {action}")
+
+
+def dumps_for_test() -> str:
+    return json.dumps(SCHEMAS, ensure_ascii=False)

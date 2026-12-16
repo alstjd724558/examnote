@@ -1,0 +1,1 @@
+{"dependencies":{"@capacitor/android":"^6.0.0","@capacitor/core":"^6.0.0","@capacitor/ios":"^6.0.0"},"description":"시험노트 AI 휴대폰 앱 (Capacitor)","devDependencies":{"@capacitor/cli":"^6.0.0"},"name":"examnote-mobile","private":true,"scripts":{"android":"cap open android","ios":"cap open ios","sync":"cap sync"},"version":"1.0.0"}

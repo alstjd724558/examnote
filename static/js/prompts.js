@@ -1,0 +1,142 @@
+// 휴대폰 단독 실행용 AI 지시문. 서버판 examnote/prompts.py와 같은 규칙이다.
+const RULES = `규칙:
+- 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
+- 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
+- 교수 강조 포인트는 가장 무겁게 반영하고, 제외 범위는 정리와 문제에서 뺀다.
+- 한국어로 쓴다. 번역투를 피하고 짧고 분명하게 쓴다.
+- 출력은 요구한 JSON 형식만 낸다.`;
+
+function metaBlock(project) {
+  const m = project.meta || {};
+  const rows = [
+    ["과목", m.subject], ["교수", m.professor], ["시험 종류", m.exam_type],
+    ["시험일", m.exam_date], ["시험 시간", m.exam_time], ["범위", m.scope],
+    ["형식", m.format], ["오픈북", m.open_book], ["목표", m.target],
+    ["하루 공부 시간", m.hours_per_day], ["교수 강조 포인트", m.emphasis],
+    ["제외 범위", m.excluded], ["내 약점", m.weakness], ["추가 메모", m.notes],
+  ];
+  return rows.filter(([, v]) => String(v || "").trim())
+    .map(([k, v]) => `- ${k}: ${v}`).join("\n") || "- (입력 없음)";
+}
+
+function filesBlock(project) {
+  return (project.files || []).map((f) =>
+    `- ${f.name} (${f.category}, ${f.kind}, ${f.priority ? "꼭 반영" : "반영"})`
+  ).join("\n") || "- (첨부 자료 없음)";
+}
+
+export function promptFor(action, project, options = {}, fileName = "") {
+  if (action === "summary") {
+    return `대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
+
+[시험 정보]
+${metaBlock(project)}
+
+[첨부 자료]
+${filesBlock(project)}
+
+할 일:
+1. strategy: 남은 기간에 무엇을 먼저 볼지, 시험 형식에 맞춘 공략법을 쓴다.
+2. concepts: 핵심 개념을 개념별로 나눈다. importance는 "상/중/하".
+   각 개념에 name, importance, definition, core(목록), why, emphasis_evidence,
+   trap, related(목록), likely_form, memory_line, self_check, source를 넣는다.
+3. tables: 비교표 목록. 각 표는 title, headers, rows.
+4. essay_outlines: topic, thesis, points, conclusion.
+5. checklist: 시험 전날 확인할 목록.
+
+${RULES}`;
+  }
+  if (action === "questions") {
+    const concepts = (project.summary?.concepts || [])
+      .map((c) => `- ${c.name} (중요도 ${c.importance}): ${c.definition || ""}`).join("\n")
+      || "- (개념 정리 없음)";
+    return `대학교 시험 대비 문제은행을 만든다.
+
+[시험 정보]
+${metaBlock(project)}
+
+[개념 목록]
+${concepts}
+
+- 개수: ${options.count || 10}개
+- 난이도: ${options.difficulty || "보통"} (쉬움=정의, 보통=구분·예시, 어려움=비교·사례 적용, 교수 스타일=강조 포인트와 기출 형식)
+- 유형: ${options.qtype || "혼합"}
+- 집중할 개념: ${options.focus || "전체에서 골고루"}
+
+각 문제에 concept, type, difficulty, question, choices, answer, explanation, source를 넣는다.
+객관식은 선택지 5개, answer는 정답 번호(1~5)를 문자열로. 객관식이 아니면 choices는 빈 목록.
+단답 answer는 핵심 답, 빈칸은 "____" 표시, 참거짓 answer는 "참" 또는 "거짓",
+서술형 answer는 모범 답안 뼈대, explanation은 채점 기준.
+정답이 하나로 정해지는지 검산한 뒤 낸다. 결과는 {"questions":[...]} 형식.
+
+${RULES}`;
+  }
+  if (action === "transcribe") {
+    return `강의 녹음을 전사한다. 파일 이름은 ${fileName}이다.
+
+[시험 정보]
+${metaBlock(project)}
+
+1. segments: time("12:34"), text, emphasis(교수가 중요하다고 하거나 반복하거나 시험을 언급하면 true), note.
+   알아듣기 어려운 말은 [불명확]. 없는 말을 지어내지 않는다.
+2. emphasis_points: 강조 핵심 목록.
+3. summary: 다섯 문장 안 요약.
+
+${RULES}`;
+  }
+  if (action === "plan") {
+    const concepts = (project.summary?.concepts || [])
+      .map((c) => `- ${c.name} (중요도 ${c.importance})`).join("\n") || "- (개념 정리 없음)";
+    const wrong = Object.values(project.attempts || {})
+      .filter((a) => a && a.correct === false).length;
+    return `시험까지 남은 기간의 공부 계획을 짠다.
+
+[시험 정보]
+${metaBlock(project)}
+
+[개념 목록]
+${concepts}
+
+- 틀린 문제 수: ${wrong}개
+- 오늘 날짜: ${options.today || ""}
+
+1. days: date, label, goal, tasks. 하루 공부 시간을 넘기지 않고,
+   중요도 상과 약한 개념을 앞에, 마지막 이틀은 문제 풀이와 오답 복습.
+2. last_day: 시험 당일 아침에 볼 것.
+3. warnings: 시간이 모자라면 버릴 것과 지킬 것.
+
+${RULES}`;
+  }
+  throw new Error(`알 수 없는 작업입니다: ${action}`);
+}
+
+const S = (props) => ({ type: "OBJECT", properties: props, required: Object.keys(props) });
+const A = (items) => ({ type: "ARRAY", items });
+const STR = { type: "STRING" };
+const STRS = A(STR);
+
+export const SCHEMAS = {
+  summary: S({
+    strategy: STR,
+    concepts: A(S({
+      name: STR, importance: STR, definition: STR, core: STRS, why: STR,
+      emphasis_evidence: STR, trap: STR, related: STRS, likely_form: STR,
+      memory_line: STR, self_check: STR, source: STR,
+    })),
+    tables: A(S({ title: STR, headers: STRS, rows: A(STRS) })),
+    essay_outlines: A(S({ topic: STR, thesis: STR, points: STRS, conclusion: STR })),
+    checklist: STRS,
+  }),
+  questions: S({ questions: A(S({
+    concept: STR, type: STR, difficulty: STR, question: STR, choices: STRS,
+    answer: STR, explanation: STR, source: STR,
+  })) }),
+  transcribe: S({
+    segments: A(S({ time: STR, text: STR, emphasis: { type: "BOOLEAN" }, note: STR })),
+    emphasis_points: STRS, summary: STR,
+  }),
+  plan: S({
+    days: A(S({ date: STR, label: STR, goal: STR, tasks: STRS })),
+    last_day: STRS, warnings: STRS,
+  }),
+};

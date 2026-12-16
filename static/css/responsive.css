@@ -1,0 +1,28 @@
+/* 모바일: 사이드바를 아래쪽 탭으로 바꾼다. */
+@media(max-width:860px){
+  #sidebar{display:none}
+  #topbar{padding:14px 16px 10px;flex-wrap:wrap}
+  #topbar .title{flex:1;min-width:140px}
+  .top-actions{flex-wrap:wrap;justify-content:flex-end}
+  #view{padding:4px 16px 110px}
+  .grid-2,.grid-3{grid-template-columns:1fr}
+  .file-row{flex-wrap:wrap}
+  .file-row .fname{max-width:78vw}
+  #bottom-nav{
+    display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;
+    background:var(--surface);border-top:1px solid var(--line);
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+  }
+  #bottom-nav button{
+    flex:1;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:2px;
+    padding:7px 2px;border-radius:10px;font-size:.72rem;font-weight:800;color:var(--text-3);min-height:52px;
+  }
+  #bottom-nav button .ico{font-size:1.25rem}
+  #bottom-nav button.on{color:var(--blue-600);background:var(--blue-50)}
+  .subject-select{max-width:52vw}
+  h1{font-size:1.18rem}
+  .card{padding:15px}
+}
+@media(min-width:861px){
+  .subject-select{display:none}
+}
