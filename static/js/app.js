@@ -18,7 +18,7 @@ const VIEWS = {
 function renderSidebar() {
   const project = current();
   document.getElementById("sidebar").innerHTML = `
-    <div class="logo">${ico("📘")} 시험노트 AI<small>EXAMNOTE</small></div>
+    <div class="logo">${ico("⚡")} 벼락<small>BYEORAK</small></div>
     <div class="side-label">과목</div>
     ${state.projects.map((p) => `
       <button type="button" class="subject-item ${p.id === project?.id ? "on" : ""}" data-subject="${esc(p.id)}">

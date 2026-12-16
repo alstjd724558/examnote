@@ -59,7 +59,7 @@ class ServerTest(unittest.TestCase):
     def test_index_and_static(self):
         code, body = self.request("/", pin="")
         self.assertEqual(code, 200)
-        self.assertIn("시험노트", body.decode())
+        self.assertIn("벼락", body.decode())
         code, _ = self.request("/css/palette.css", pin="")
         self.assertEqual(code, 200)
         code, _ = self.request("/../run.py", pin="")

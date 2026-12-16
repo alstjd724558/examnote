@@ -598,7 +598,7 @@ export async function localDownload(projectId, kind, extra = {}) {
   const link = document.createElement("a");
   link.href = url;
   const prefix = kind === "summary_md" || kind === "print_html"
-    ? summaryTitle(project) : (project.meta?.subject || "시험노트");
+    ? summaryTitle(project) : (project.meta?.subject || "벼락");
   link.download = `${prefix}_${filename}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);

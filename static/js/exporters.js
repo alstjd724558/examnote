@@ -1,7 +1,7 @@
 // 휴대폰 단독 실행용 내보내기.
 import { summaryTitle } from "./utils.js";
 
-const subject = (project) => project.meta?.subject || "시험노트";
+const subject = (project) => project.meta?.subject || "벼락";
 
 export function summaryMarkdown(project) {
   const s = project.summary || {};

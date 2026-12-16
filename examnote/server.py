@@ -269,9 +269,9 @@ def make_handler(store: ProjectStore, settings: SettingsStore, pin: str = ""):
             meta = project.get("meta", {})
             if kind in ("summary_md", "print_html"):
                 prefix = ((meta.get("summary_title") or "").strip()
-                          or (meta.get("subject") or "시험노트").strip())
+                          or (meta.get("subject") or "벼락").strip())
             else:
-                prefix = (meta.get("subject") or "시험노트").strip()
+                prefix = (meta.get("subject") or "벼락").strip()
             quoted = urllib.parse.quote(f"{prefix}_{filename}")
             self._send(200, text.encode("utf-8"), mime, {
                 "Content-Disposition": f"attachment; filename*=UTF-8''{quoted}",
