@@ -1,10 +1,12 @@
-// 자료 탭. 딱 세 가지: 업로드(통합), 강조, 문제예시. 위에 정리본 이름만 둔다.
+// 자료 탭. 업로드(통합)가 중심이고, 강조·문제예시는 한 칸에 선택으로 적는다.
+// 위에 정리본 이름만 둔다.
 // 업로드하면 정리본·개념·문제가 한꺼번에 바로 만들어진다.
 import { post, uploadFile } from "../api.js";
 import { runAiWithToast } from "../ai.js";
 import { current, saveNow, saveSoon, state } from "../state.js";
 import { field, loading, textArea, textInput } from "../ui.js";
 import { defaultQtype, esc, fmtBytes, ico, toast } from "../utils.js";
+import { emphasisNote } from "../prompts.js";
 
 const KIND_ICON = { pdf: "📄", audio: "🎙️", image: "🖼️", text: "📝" };
 
@@ -33,22 +35,16 @@ export function renderMaterials(root, rerender) {
     </section>
 
     <section class="card">
-      <h2>${ico("⭐")} 강조</h2>
-      ${field("강조", textArea("emphasis", m.emphasis,
-        "예: 백석의 방언 사용은 꼭 나온다고 함. 안 나오는 범위가 있으면 같이 적어 주십시오.", 3))}
-    </section>
-
-    <section class="card">
-      <h2>${ico("📋")} 문제예시</h2>
-      ${field("문제예시", textArea("exam_info", m.exam_info || "",
-        "에브리타임 시험 정보를 그대로 붙여 넣으십시오. 시험 전략, 문제 유형, 문제 예시를 적어 주면 그 부분을 강조합니다.", 5))}
+      <h2>${ico("⭐")} 강조·문제예시 (선택)</h2>
+      ${field("강조·문제예시 (선택)", textArea("emphasis", emphasisNote(m),
+        "안 적어도 됩니다. 교수님이 강조한 것, 안 나오는 범위, 에브리타임 시험 정보(시험 전략, 문제 유형, 문제 예시)를 그대로 붙여 넣으면 자료 안에서 그 부분을 강조합니다.", 5))}
     </section>
 
     <section class="card">
       <h2>${ico("✨")} 만들기</h2>
       <p class="muted small" style="margin-bottom:12px">
         ${state.settings.has_key
-          ? "넣은 자료와 강조, 문제예시를 보고 정리본, 개념 모아보기, 퀴즈 문제를 한꺼번에 만듭니다. 자료를 처음 올리면 바로 만들어집니다."
+          ? "올린 자료를 기준으로 정리본, 개념 모아보기, 퀴즈 문제를 한꺼번에 만듭니다. 강조·문제예시는 안 적어도 됩니다."
           : "API 키가 아직 없습니다. 설정에서 키를 넣거나, 샘플로 화면부터 보십시오."}
       </p>
       <div id="make-status"></div>
@@ -65,6 +61,7 @@ export function renderMaterials(root, rerender) {
   root.querySelectorAll("[data-meta]").forEach((input) => {
     input.addEventListener("input", () => {
       project.meta[input.dataset.meta] = input.value;
+      if (input.dataset.meta === "emphasis") project.meta.exam_info = "";
       saveSoon();
     });
   });
@@ -111,7 +108,8 @@ export function renderMaterials(root, rerender) {
       const transcript = project.transcripts?.[button.dataset.toEmphasis];
       const points = (transcript?.emphasis_points || []).join("\n");
       if (!points) return;
-      project.meta.emphasis = [project.meta.emphasis, points].filter(Boolean).join("\n");
+      project.meta.emphasis = [emphasisNote(project.meta), points].filter(Boolean).join("\n");
+      project.meta.exam_info = "";
       saveSoon();
       toast("강조 포인트에 넣었습니다. 정리본을 다시 만들면 반영됩니다.");
       rerender();
@@ -128,7 +126,7 @@ export function renderMaterials(root, rerender) {
     buttons.forEach((b) => { b.disabled = true; });
     status.innerHTML = loading("자료를 읽고 정리본과 문제를 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
     const result = await runAiWithToast("build_all",
-      { demo, difficulty: "보통", count: 10, qtype: defaultQtype(current().meta.exam_info) },
+      { demo, difficulty: "보통", count: 10, qtype: defaultQtype(emphasisNote(current().meta)) },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
     buttons.forEach((b) => { b.disabled = false; });
@@ -196,7 +194,7 @@ async function uploadMany(root, rerender, files) {
   if (!project.summary) {
     status.innerHTML = loading("정리본과 문제를 바로 만드는 중입니다. 자료가 많으면 몇 분 걸립니다.");
     const result = await runAiWithToast("build_all",
-      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: defaultQtype(current().meta.exam_info) },
+      { demo: !state.settings.has_key, difficulty: "보통", count: 10, qtype: defaultQtype(emphasisNote(current().meta)) },
       "정리본과 문제를 만들었습니다.");
     status.innerHTML = "";
     if (result) { state.view = "summary"; rerender(); return; }

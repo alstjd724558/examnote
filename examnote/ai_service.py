@@ -179,9 +179,10 @@ class AiService:
             raise GeminiError("Gemini API 키가 없습니다. 설정에서 넣거나, 샘플로 먼저 보십시오.")
 
         client = GeminiClient(self.settings.settings.api_key, self.settings.settings.model)
-        parts = [{"text": prompt_for(action, project, options, file_name)}]
-        for meta in self._files_for(project, action, options, target):
-            parts.append(self._part_for(client, project["id"], meta))
+        # 첨부 자료를 먼저, 지시문을 뒤에 둔다. 자료가 기준이고 강조는 보조다.
+        parts = [self._part_for(client, project["id"], meta)
+                 for meta in self._files_for(project, action, options, target)]
+        parts.append({"text": prompt_for(action, project, options, file_name)})
         result = client.generate_json(parts, SCHEMAS[action], TEMPERATURES[action])
         return self._finish(project, action, normalize_result(action, result), target,
                             options)
@@ -227,14 +228,19 @@ class AiService:
             raise ValueError("이미 만든 결과가 있습니다. 샘플로 덮으려면 확인이 필요합니다.")
 
     def _require_sources(self, project: dict) -> None:
+        # 정리본은 업로드 자료가 기준이다. 강조·문제예시는 선택이고 보조일 뿐이라,
+        # 자료 없이 강조 글만으로는 만들지 않는다.
         usable = [f for f in project.get("files", [])
-                  if f.get("kind") in {"pdf", "audio", "image", "text"}
-                  and self.store.file_path(project["id"], f) is not None]
-        meta = project.get("meta", {})
-        has_text = any(str(meta.get(k) or "").strip()
-                       for k in ("emphasis", "notes", "scope"))
-        if not usable and not has_text:
-            raise ValueError("자료가 없습니다. PDF나 녹음을 넣거나 강조 포인트를 적어 주십시오.")
+                  if f.get("kind") in {"pdf", "audio", "image", "text"}]
+        if not usable:
+            raise ValueError(
+                "자료가 없습니다. PDF나 녹음을 먼저 올려 주십시오. "
+                "강조·문제예시는 선택입니다.")
+        missing = [f.get("name") for f in usable
+                   if self.store.file_path(project["id"], f) is None]
+        if missing:
+            raise ValueError(
+                f"자료 파일을 찾지 못했습니다: {', '.join(missing)}. 다시 올려 주십시오.")
 
     def _find_audio(self, project: dict, file_id) -> dict:
         audios = [f for f in project.get("files", []) if f.get("kind") == "audio"]
@@ -252,8 +258,6 @@ class AiService:
         if action == "transcribe":
             return [target] if target else []
         if action in ("plan", "reshape", "grade_essay"):
-            return []
-        if action == "questions" and not options.get("use_sources"):
             return []
         usable = [f for f in files if f.get("kind") in {"pdf", "audio", "image", "text"}]
         usable.sort(key=lambda f: (not f.get("priority"), f.get("uploaded_at", 0)))

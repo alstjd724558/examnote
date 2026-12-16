@@ -2,9 +2,10 @@
 const RULES = `규칙:
 - 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
 - 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
-- 교수 강조 포인트는 가장 무겁게 반영한다. 강조 포인트에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
-- 강조 칸과 문제예시 칸을 구분해서 읽는다.
-  문제예시는 에브리타임 등에서 본 시험 정보(시험 전략, 문제 유형, 문제 예시 목록)다.
+- 첨부 자료(PDF·녹음·사진·텍스트)가 기준이다. 정리와 문제는 자료 내용을 근거로 만든다.
+- 강조·문제예시 입력은 선택 사항이고 보조로만 반영한다. 그 글만으로 개념을 만들지 않는다.
+  거기에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
+  문제예시 부분은 에브리타임 등에서 본 시험 정보(시험 전략, 문제 유형, 문제 예시 목록)다.
   문제 예시에 나온 주제는 자료 안에서 우선 다루고 강하게 강조한다.
   문제 유형(논술형 등)이 적혀 있으면 출제 형태와 답안 틀에 반영하고,
   시험 전략 문구는 정리본 앞부분 전략과 체크에 반영한다.
@@ -17,11 +18,17 @@ const RULES = `규칙:
 - 한국어로 쓴다. 번역투를 피하고 짧고 분명하게 쓴다.
 - 출력은 요구한 JSON 형식만 낸다.`;
 
+export function emphasisNote(meta) {
+  // 강조·문제예시 한 칸. 옛 저장 데이터의 두 칸 값은 합쳐서 읽는다.
+  return [meta?.emphasis, meta?.exam_info]
+    .map((v) => String(v || "").trim()).filter(Boolean).join("\n");
+}
+
 function metaBlock(project) {
   const m = project.meta || {};
   const rows = [
-    ["과목", m.subject], ["강조", m.emphasis],
-    ["문제예시(에브리타임 시험 정보)", m.exam_info],
+    ["과목", m.subject],
+    ["강조·문제예시(선택, 보조)", emphasisNote(m)],
   ];
   return rows.filter(([, v]) => String(v || "").trim())
     .map(([k, v]) => `- ${k}: ${v}`).join("\n") || "- (입력 없음)";
@@ -37,11 +44,11 @@ export function promptFor(action, project, options = {}, fileName = "") {
   if (action === "summary") {
     return `대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
 
-[과목, 강조와 문제예시]
-${metaBlock(project)}
-
-[첨부 자료]
+[첨부 자료 — 이 내용이 기준이다]
 ${filesBlock(project)}
+
+[과목과 강조·문제예시(선택, 보조)]
+${metaBlock(project)}
 
 할 일:
 1. strategy: 남은 기간에 무엇을 먼저 볼지, 시험 형식에 맞춘 공략법을 쓴다.
@@ -74,7 +81,7 @@ ${RULES}`;
       || "- (개념 정리 없음)";
     return `대학교 시험 대비 문제은행을 만든다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 ${metaBlock(project)}
 
 [개념 목록]
@@ -102,7 +109,7 @@ ${RULES}`;
   if (action === "transcribe") {
     return `강의 녹음을 전사한다. 파일 이름은 ${fileName}이다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 ${metaBlock(project)}
 
 1. segments: time("12:34"), text, emphasis(교수가 중요하다고 하거나 반복하거나 시험을 언급하면 true), note.
@@ -115,7 +122,7 @@ ${RULES}`;
   if (action === "reshape") {
     return `이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 ${metaBlock(project)}
 
 [지금 정리본]
@@ -141,7 +148,7 @@ ${RULES}`;
       : `서술형 채점 기준: 핵심 개념 정확도와 근거가 중심. 짧아도 핵심과 근거가 다 있으면 높게 준다.`;
     return `${isArgument ? "논술형" : "서술형"} 답안을 채점한다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 ${metaBlock(project)}
 
 [문제]
@@ -170,7 +177,7 @@ ${RULES}`;
       .filter((a) => a && a.correct === false).length;
     return `시험까지 남은 기간의 공부 계획을 짠다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 ${metaBlock(project)}
 
 [개념 목록]

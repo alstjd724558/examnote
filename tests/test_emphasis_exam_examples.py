@@ -1,7 +1,8 @@
-"""자료 탭 세 가지(업로드·강조·문제예시) 구조 회귀 테스트.
+"""자료 탭 구조 회귀 테스트.
 
-문제예시 칸에는 에브리타임 시험 정보(시험 전략·문제 유형·문제 예시)를
-붙여 넣고, 프롬프트가 주제·유형·전략을 강하게 반영한다.
+업로드가 중심이고, 강조·문제예시는 한 칸에 선택으로 적는다.
+에브리타임 시험 정보(시험 전략·문제 유형·문제 예시)를 붙여 넣으면
+프롬프트가 자료 안에서 주제·유형·전략을 보조로 반영한다.
 """
 import unittest
 from pathlib import Path
@@ -34,11 +35,12 @@ class EmphasisExamExamplesTest(unittest.TestCase):
 
     def test_materials_has_upload_emphasis_exam_info_only(self):
         materials = self.read("static/js/views/materials.js")
-        self.assertIn('textArea("emphasis"', materials)
-        self.assertIn('textArea("exam_info"', materials)
-        self.assertIn("강조</h2>", materials)
-        self.assertIn("문제예시</h2>", materials)
-        self.assertIn("에브리타임 시험 정보를 그대로 붙여 넣으십시오", materials)
+        # 강조와 문제예시는 한 칸, 선택 사항이다.
+        self.assertEqual(materials.count('textArea("emphasis"'), 1)
+        self.assertNotIn('textArea("exam_info"', materials)
+        self.assertIn("강조·문제예시 (선택)</h2>", materials)
+        self.assertIn("안 적어도 됩니다", materials)
+        self.assertIn("에브리타임 시험 정보", materials)
         self.assertIn('exam_info: ""', self.read("static/js/state.js"))
         # 그 외 입력 칸은 없다: 파일 종류 선택·반영 버튼도 뺐다.
         self.assertNotIn("data-file-category", materials)
@@ -71,9 +73,9 @@ class EmphasisExamExamplesTest(unittest.TestCase):
         utils = self.read("static/js/utils.js")
         self.assertIn("export function defaultQtype", utils)
         self.assertIn('"논술형"', utils)
-        self.assertIn("defaultQtype(project.meta?.exam_info)",
+        self.assertIn("defaultQtype(emphasisNote(project.meta))",
                       self.read("static/js/views/questions.js"))
-        self.assertIn("defaultQtype(current().meta.exam_info)",
+        self.assertIn("defaultQtype(emphasisNote(current().meta))",
                       self.read("static/js/views/materials.js"))
 
     def test_old_project_without_exam_info_still_prompts(self):

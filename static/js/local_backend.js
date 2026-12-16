@@ -75,13 +75,21 @@ function upsert(project) {
   const all = projects();
   const existing = all[project.id];
   if (existing) {
-    const serverFiles = new Map((existing.files || []).map((f) => [f.id, f]));
-    project.files = (project.files || [])
-      .filter((f) => serverFiles.has(f.id))
-      .map((f) => ({ ...serverFiles.get(f.id), category: f.category, priority: f.priority }));
-    for (const file of serverFiles.values()) {
-      if (!project.files.some((f) => f.id === file.id)) project.files.push(file);
+    // 파일은 합집합으로 합친다. 예전에는 저장소에 없는 파일 항목을 버려서
+    // 방금 올린 PDF가 저장에서 사라졌고, 정리본이 강조 글만 보고 만들어졌다.
+    const gone = new Set([...(existing.deleted_files || []),
+                          ...(project.deleted_files || [])]);
+    project.deleted_files = [...gone];
+    const byId = new Map();
+    for (const f of existing.files || []) byId.set(f.id, f);
+    for (const f of project.files || []) {
+      const keep = byId.get(f.id);
+      byId.set(f.id, keep
+        ? { ...keep, category: f.category ?? keep.category,
+            priority: f.priority ?? keep.priority }
+        : f);
     }
+    project.files = [...byId.values()].filter((f) => !gone.has(f.id));
     const known = new Set((project.questions || []).map((q) => q.id));
     for (const q of existing.questions || []) {
       if (!known.has(q.id)) project.questions.push(q);
@@ -336,18 +344,18 @@ async function runAi(project, action, options) {
     }
     return finish(project, action, demoResult(action, project, options, target?.name || ""), target, options);
   }
-  if (action === "summary") {
+  if (action === "summary" && !options.demo) {
+    // 정리본은 업로드 자료가 기준이다. 강조·문제예시는 선택이고 보조일 뿐이라,
+    // 자료 없이 강조 글만으로는 만들지 않는다.
     const usable = (project.files || []).filter(
       (f) => ["pdf", "audio", "image", "text"].includes(f.kind));
-    const hasText = ["emphasis", "notes", "scope"]
-      .some((k) => String(project.meta?.[k] || "").trim());
-    if (!usable.length && !hasText) {
-      throw new Error("자료가 없습니다. PDF나 녹음을 넣거나 강조 포인트를 적어 주십시오.");
+    if (!usable.length) {
+      throw new Error("자료가 없습니다. PDF나 녹음을 먼저 올려 주십시오. 강조·문제예시는 선택입니다.");
     }
   }
   let files = [];
   if (action === "transcribe") files = [target];
-  else if (action === "summary" || (action === "questions" && options.use_sources)) {
+  else if (action === "summary" || action === "questions") {
     files = (project.files || [])
       .filter((f) => ["pdf", "audio", "image", "text"].includes(f.kind))
       .sort((a, b) => (b.priority - a.priority) || (a.uploaded_at - b.uploaded_at));
@@ -362,8 +370,10 @@ async function runAi(project, action, options) {
     }
     files = chosen;
   }
-  const parts = [{ text: promptFor(action, project, options, target?.name || "") }];
+  // 첨부 자료를 먼저, 지시문을 뒤에 둔다. 자료가 기준이고 강조는 보조다.
+  const parts = [];
   for (const file of files) parts.push(await filePart(file));
+  parts.push({ text: promptFor(action, project, options, target?.name || "") });
   const temperature = { summary: 0.3, questions: 0.6, transcribe: 0.1, plan: 0.4,
     reshape: 0.3, grade_essay: 0.1 }[action];
   const result = await callGemini(parts, SCHEMAS[action], temperature);
@@ -420,6 +430,9 @@ export async function localPost(path, body) {
     const project = all[body.project_id];
     if (project) {
       project.files = (project.files || []).filter((f) => f.id !== body.file_id);
+      // 지운 파일은 표시를 남겨, 옛 화면 저장이 되살리지 못하게 한다.
+      project.deleted_files = [...new Set(
+        [...(project.deleted_files || []), body.file_id])];
       save(PROJECTS_KEY, all);
     }
     await deleteFileBlob(body.file_id);

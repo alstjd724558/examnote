@@ -6,9 +6,10 @@ import json
 COMMON_RULES = """규칙:
 - 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
 - 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
-- 교수 강조 포인트는 가장 무겁게 반영한다. 강조 포인트에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
-- 강조 칸과 문제예시 칸을 구분해서 읽는다.
-  문제예시는 에브리타임 등에서 본 시험 정보(시험 전략, 문제 유형, 문제 예시 목록)다.
+- 첨부 자료(PDF·녹음·사진·텍스트)가 기준이다. 정리와 문제는 자료 내용을 근거로 만든다.
+- 강조·문제예시 입력은 선택 사항이고 보조로만 반영한다. 그 글만으로 개념을 만들지 않는다.
+  거기에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
+  문제예시 부분은 에브리타임 등에서 본 시험 정보(시험 전략, 문제 유형, 문제 예시 목록)다.
   문제 예시에 나온 주제는 자료 안에서 우선 다루고 강하게 강조한다.
   문제 유형(논술형 등)이 적혀 있으면 출제 형태와 답안 틀에 반영하고,
   시험 전략 문구는 정리본 앞부분 전략과 체크에 반영한다.
@@ -22,12 +23,16 @@ COMMON_RULES = """규칙:
 - 출력은 요구한 JSON 형식만 낸다. 설명 문장을 JSON 밖에 붙이지 않는다."""
 
 
+def emphasis_note(meta: dict) -> str:
+    """강조·문제예시 한 칸. 옛 저장 데이터의 두 칸 값은 합쳐서 읽는다."""
+    parts = [str(meta.get(k) or "").strip() for k in ("emphasis", "exam_info")]
+    return "\n".join(part for part in parts if part)
+
+
 def _meta_block(project: dict) -> str:
     m = project.get("meta", {})
-    rows = [
-        ("과목", m.get("subject")), ("강조", m.get("emphasis")),
-        ("문제예시(에브리타임 시험 정보)", m.get("exam_info")),
-    ]
+    rows = [("과목", m.get("subject")),
+            ("강조·문제예시(선택, 보조)", emphasis_note(m))]
     lines = [f"- {k}: {v}" for k, v in rows if str(v or "").strip()]
     return "\n".join(lines) or "- (입력 없음)"
 
@@ -43,11 +48,11 @@ def _files_block(project: dict) -> str:
 def summary_prompt(project: dict) -> str:
     return f"""대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
 
-[과목, 강조와 문제예시]
-{_meta_block(project)}
-
-[첨부 자료]
+[첨부 자료 — 이 내용이 기준이다]
 {_files_block(project)}
+
+[과목과 강조·문제예시(선택, 보조)]
+{_meta_block(project)}
 
 할 일:
 1. strategy: 남은 기간에 무엇을 먼저 볼지, 시험 형식에 맞춘 공략법을 쓴다.
@@ -95,7 +100,7 @@ def questions_prompt(project: dict, options: dict) -> str:
     focus = options.get("focus") or ""
     return f"""대학교 시험 대비 문제은행을 만든다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 {_meta_block(project)}
 
 [개념 목록]
@@ -137,7 +142,7 @@ explanation(왜 그 답인지), source(근거 자료와 위치)를 넣는다.
 def transcribe_prompt(project: dict, file_name: str) -> str:
     return f"""강의 녹음을 전사한다. 파일 이름은 {file_name}이다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 {_meta_block(project)}
 
 할 일:
@@ -157,7 +162,7 @@ def reshape_prompt(project: dict, options: dict) -> str:
     summary = project.get("summary") or {}
     return f"""이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 {_meta_block(project)}
 
 [지금 정리본]
@@ -197,7 +202,7 @@ def grade_essay_prompt(project: dict, options: dict) -> str:
 - 짧아도 핵심과 근거가 다 있으면 높게 준다."""
     return f"""{kind} 답안을 채점한다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 {_meta_block(project)}
 
 [문제]
@@ -233,7 +238,7 @@ def plan_prompt(project: dict, options: dict) -> str:
     ) or "- (개념 정리 없음)"
     return f"""시험까지 남은 기간의 공부 계획을 짠다.
 
-[과목, 강조와 문제예시]
+[과목과 강조·문제예시(선택, 보조)]
 {_meta_block(project)}
 
 [개념 목록]

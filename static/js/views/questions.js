@@ -5,6 +5,7 @@ import { runAiWithToast } from "../ai.js";
 import { current, saveSoon, state } from "../state.js";
 import { bindSeg, emptyState, field, loading, segControl } from "../ui.js";
 import { defaultQtype, esc, ico, normalizeAnswer, toast } from "../utils.js";
+import { emphasisNote } from "../prompts.js";
 
 const makeOptions = { count: 10, difficulty: "보통", qtype: "혼합형" };
 const quiz = { projectId: "", index: 0, wrongOnly: false, difficulty: "전체",
@@ -20,7 +21,7 @@ export function renderQuestions(root, rerender) {
     quiz.listOpen = false;
     quiz.topic = "";
     // 문제예시에 적힌 유형(논술형 등)을 기본 유형으로 둔다.
-    makeOptions.qtype = defaultQtype(project.meta?.exam_info);
+    makeOptions.qtype = defaultQtype(emphasisNote(project.meta));
   }
   const attempts = project.attempts || {};
   const answered = project.questions.filter(

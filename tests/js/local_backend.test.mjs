@@ -72,3 +72,66 @@ const reshaped = await backend.localPost("/api/ai",
 console.assert(reshaped.result.strategy.includes("표로 비교해줘"), "reshape instruction");
 console.assert(reshaped.project.summary_prev, "summary_prev kept");
 console.log("LOCAL_SIMPLE_FLOW_OK");
+
+// PDF 기준 회귀: 업로드한 PDF가 저장에서 사라지지 않고,
+// 정리본·문제 요청 모두에 PDF 바이트가 실제로 들어간다. 강조는 비어도 된다.
+const check = (cond, label) => { if (!cond) throw new Error(`FAIL: ${label}`); };
+const uiProject = { id: "pdf12345",
+  meta: { subject: "과목", emphasis: "", exam_info: "" },
+  files: [], questions: [], attempts: {}, mastered: {}, transcripts: {}, plan_done: {} };
+await backend.localPost("/api/project", { project: uiProject });
+const { file: pdfMeta } = await backend.localUpload("pdf12345",
+  new File(["%PDF-1.4 UNIQUE_PDF_MARKER"], "강의.pdf", { type: "application/pdf" }));
+uiProject.files.push(pdfMeta);
+await backend.localPost("/api/project", { project: uiProject }); // 화면 자동 저장
+const storedPdf = backend.localState().projects
+  .find((p) => p.id === "pdf12345").files;
+check(storedPdf.length === 1 && storedPdf[0].kind === "pdf",
+  "uploaded pdf survives save merge");
+
+const captured = [];
+globalThis.fetch = async (url, opts) => {
+  const body = JSON.parse(opts.body);
+  captured.push(body.contents[0].parts);
+  const isSummary = captured.length === 1; // build_all 첫 호출이 정리본
+  const payload = isSummary
+    ? { strategy: "s", concepts: [{ name: "PDF개념", definition: "정의" }],
+        tables: [], essay_outlines: [], checklist: [], confusing_points: [] }
+    : { questions: [{ concept: "PDF개념", type: "객관식", question: "q",
+        choices: ["a", "b"], answer: "1", explanation: "e", source: "강의.pdf 1쪽" }] };
+  return { ok: true, status: 200,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] }),
+    text: async () => "" };
+};
+await backend.localPost("/api/ai", { project_id: "pdf12345", action: "build_all",
+  options: { count: 1, difficulty: "보통", qtype: "혼합형" } });
+check(captured.length === 2, "summary and questions calls");
+for (const parts of captured) {
+  const inline = parts.filter((p) => p.inline_data);
+  check(inline.length === 1, "pdf inline part present");
+  check(inline[0].inline_data.mime_type === "application/pdf", "pdf mime");
+  check(Buffer.from(inline[0].inline_data.data, "base64").toString()
+    .includes("UNIQUE_PDF_MARKER"), "pdf bytes in request");
+  check(Boolean(parts[0].inline_data), "file part before prompt");
+}
+
+// 자료 없이 강조만으로는 만들지 않는다.
+const noteOnly = { id: "note1234",
+  meta: { subject: "과목", emphasis: "강조만", exam_info: "문제예시만" },
+  files: [], questions: [], attempts: {}, mastered: {}, transcripts: {}, plan_done: {} };
+await backend.localPost("/api/project", { project: noteOnly });
+let rejected = false;
+try {
+  await backend.localPost("/api/ai",
+    { project_id: "note1234", action: "build_all", options: {} });
+} catch (error) { rejected = /자료가 없습니다/.test(error.message); }
+check(rejected, "emphasis-only build rejected");
+console.log("LOCAL_PDF_SOURCES_OK");
+
+// 지운 파일은 옛 화면 저장이 되살리지 못한다.
+await backend.localPost("/api/file/delete",
+  { project_id: "pdf12345", file_id: pdfMeta.id });
+await backend.localPost("/api/project", { project: uiProject }); // 옛 화면 저장
+check(backend.localState().projects.find((p) => p.id === "pdf12345")
+  .files.length === 0, "deleted pdf stays deleted");
+console.log("LOCAL_FILE_DELETE_OK");
