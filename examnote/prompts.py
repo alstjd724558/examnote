@@ -6,7 +6,7 @@ import json
 COMMON_RULES = """규칙:
 - 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
 - 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
-- 교수 강조 포인트는 가장 무겁게 반영하고, 제외 범위는 정리와 문제에서 뺀다.
+- 교수 강조 포인트는 가장 무겁게 반영한다. 강조 포인트에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
 - 한국어로 쓴다. 번역투를 피하고 짧고 분명하게 쓴다.
 - 출력은 요구한 JSON 형식만 낸다. 설명 문장을 JSON 밖에 붙이지 않는다."""
 
@@ -14,13 +14,7 @@ COMMON_RULES = """규칙:
 def _meta_block(project: dict) -> str:
     m = project.get("meta", {})
     rows = [
-        ("과목", m.get("subject")), ("교수", m.get("professor")),
-        ("시험 종류", m.get("exam_type")), ("시험일", m.get("exam_date")),
-        ("시험 시간", m.get("exam_time")), ("범위", m.get("scope")),
-        ("형식", m.get("format")), ("오픈북", m.get("open_book")),
-        ("목표", m.get("target")), ("하루 공부 시간", m.get("hours_per_day")),
-        ("교수 강조 포인트", m.get("emphasis")), ("제외 범위", m.get("excluded")),
-        ("내 약점", m.get("weakness")), ("추가 메모", m.get("notes")),
+        ("과목", m.get("subject")), ("교수 강조 포인트", m.get("emphasis")),
     ]
     lines = [f"- {k}: {v}" for k, v in rows if str(v or "").strip()]
     return "\n".join(lines) or "- (입력 없음)"
@@ -37,7 +31,7 @@ def _files_block(project: dict) -> str:
 def summary_prompt(project: dict) -> str:
     return f"""대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
 
-[시험 정보]
+[과목과 강조 포인트]
 {_meta_block(project)}
 
 [첨부 자료]
@@ -74,7 +68,7 @@ def questions_prompt(project: dict, options: dict) -> str:
     focus = options.get("focus") or ""
     return f"""대학교 시험 대비 문제은행을 만든다.
 
-[시험 정보]
+[과목과 강조 포인트]
 {_meta_block(project)}
 
 [개념 목록]
@@ -114,7 +108,7 @@ explanation(왜 그 답인지), source(근거 자료와 위치)를 넣는다.
 def transcribe_prompt(project: dict, file_name: str) -> str:
     return f"""강의 녹음을 전사한다. 파일 이름은 {file_name}이다.
 
-[시험 정보]
+[과목과 강조 포인트]
 {_meta_block(project)}
 
 할 일:
@@ -134,7 +128,7 @@ def reshape_prompt(project: dict, options: dict) -> str:
     summary = project.get("summary") or {}
     return f"""이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
 
-[시험 정보]
+[과목과 강조 포인트]
 {_meta_block(project)}
 
 [지금 정리본]
@@ -174,7 +168,7 @@ def grade_essay_prompt(project: dict, options: dict) -> str:
 - 짧아도 핵심과 근거가 다 있으면 높게 준다."""
     return f"""{kind} 답안을 채점한다.
 
-[시험 정보]
+[과목과 강조 포인트]
 {_meta_block(project)}
 
 [문제]
@@ -210,7 +204,7 @@ def plan_prompt(project: dict, options: dict) -> str:
     ) or "- (개념 정리 없음)"
     return f"""시험까지 남은 기간의 공부 계획을 짠다.
 
-[시험 정보]
+[과목과 강조 포인트]
 {_meta_block(project)}
 
 [개념 목록]
@@ -222,7 +216,7 @@ def plan_prompt(project: dict, options: dict) -> str:
 
 할 일:
 1. days: 오늘부터 시험 전날까지 날짜별로 나눈다. 각 날에 목표(goal)와 할 일(tasks)을 넣는다.
-   하루 공부 시간을 넘기지 않게 잡고, 중요도 "상" 개념과 약한 개념을 앞에 둔다.
+   하루에 무리 없는 분량으로 잡고, 중요도 "상" 개념을 앞에 둔다.
    마지막 이틀은 새 개념보다 문제 풀이와 오답 복습에 쓴다.
 2. last_day: 시험 당일 아침에 볼 것만 짧게 쓴다.
 3. warnings: 시간이 모자라면 버릴 것과 지킬 것을 분명히 쓴다.

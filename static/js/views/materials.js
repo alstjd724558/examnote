@@ -1,9 +1,9 @@
-// 자료 넣기 화면. 시험 정보, 강조 포인트, PDF·녹음 업로드, 바로 녹음.
+// 자료 넣기 화면. 과목 이름, 자료 올리기(하나로 통합), 강조 포인트, 바로 녹음.
 // 업로드하면 정리본·개념·문제가 한꺼번에 바로 만들어진다.
 import { post, uploadFile } from "../api.js";
 import { runAiWithToast } from "../ai.js";
 import { current, saveNow, saveSoon, state } from "../state.js";
-import { field, loading, selectInput, textArea, textInput } from "../ui.js";
+import { field, loading, textArea, textInput } from "../ui.js";
 import { esc, fmtBytes, ico, toast } from "../utils.js";
 
 const CATEGORIES = ["강의자료", "교재", "기출", "과제", "녹음", "필기", "기타"];
@@ -15,41 +15,13 @@ export function renderMaterials(root, rerender) {
   root.innerHTML = `
   <div class="stack">
     <section class="card">
-      <h2>${ico("🗓️")} 시험 정보</h2>
-      <div class="grid-2">
-        ${field("과목", textInput("subject", m.subject, "예: 현대한국시론"))}
-        ${field("교수", textInput("professor", m.professor, "교수 이름"))}
-        ${field("시험 종류", selectInput("exam_type", m.exam_type, ["중간고사", "기말고사", "퀴즈", "기타"]))}
-        ${field("오픈북", selectInput("open_book", m.open_book, ["아님", "오픈북", "일부 허용"]))}
-        ${field("시험일", textInput("exam_date", m.exam_date, "", "date"))}
-        ${field("시험 시간", textInput("exam_time", m.exam_time, "예: 10:30", "time"))}
-        ${field("범위", textInput("scope", m.scope, "예: 7주차부터 14주차까지"))}
-        ${field("형식", textInput("format", m.format, "예: 서술형 3문항 + 단답 10문항"))}
-        ${field("목표", textInput("target", m.target, "예: A0"))}
-        ${field("하루 공부 시간", textInput("hours_per_day", m.hours_per_day, "예: 4시간"))}
-      </div>
+      ${field("과목 이름", textInput("subject", m.subject, "예: 현대한국시론"))}
     </section>
 
     <section class="card">
-      <h2>${ico("⭐")} 강조 포인트</h2>
-      <div class="stack">
-        ${field("교수가 강조한 것", textArea("emphasis", m.emphasis, "예: 백석의 방언 사용은 꼭 나온다고 함. 서술형은 작품 비교로 예고.", 3))}
-        ${field("제외 범위", textArea("excluded", m.excluded, "예: 김기택 단원 전체는 안 나옴", 2))}
-        <div class="grid-2">
-          ${field("내 약점", textArea("weakness", m.weakness, "헷갈리는 개념", 2))}
-          ${field("추가 메모", textArea("notes", m.notes, "그 밖에 알려 줄 것", 2))}
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>${ico("📥")} 자료 넣기</h2>
-      <div class="grid-2">
-        <button type="button" class="drop" id="drop-pdf">${ico("📄")}<b>수업 PDF 넣기</b><span>강의자료 · 교재 · 기출 · 필기 사진<br>여러 개 한 번에 됩니다</span></button>
-        <button type="button" class="drop" id="drop-audio">${ico("🎙️")}<b>강의 녹음 넣기</b><span>mp3 · m4a · wav · webm<br>전사와 강조 구간을 뽑습니다</span></button>
-      </div>
-      <input type="file" id="file-pdf" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md">
-      <input type="file" id="file-audio" hidden multiple accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm">
+      <h2>${ico("📥")} 자료 올리기</h2>
+      <button type="button" class="drop" id="drop-files" style="width:100%">${ico("📄")}<b>자료 올리기</b><span>PDF · 녹음 · 사진 · 텍스트<br>여러 개 한 번에 됩니다</span></button>
+      <input type="file" id="file-input" hidden multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md,.csv,audio/*,.m4a,.mp3,.wav,.ogg,.webm,.aac,.flac,.mp4">
       <div class="row" style="margin-top:12px">
         <button type="button" class="btn soft" id="record-btn">${ico("⏺️")} 지금 바로 녹음하기</button>
         <span class="small muted" id="record-status">휴대폰 마이크로 강의를 바로 녹음할 수 있습니다.</span>
@@ -57,8 +29,13 @@ export function renderMaterials(root, rerender) {
       <div id="upload-status"></div>
       <div class="stack" style="margin-top:14px" id="file-list">
         ${project.files.length ? project.files.map((f) => fileRow(project, f)).join("")
-          : `<p class="muted small">아직 넣은 자료가 없습니다. PDF나 녹음을 넣어 주십시오.</p>`}
+          : `<p class="muted small">아직 넣은 자료가 없습니다. PDF나 녹음을 올려 주십시오.</p>`}
       </div>
+    </section>
+
+    <section class="card">
+      <h2>${ico("⭐")} 강조 포인트</h2>
+      ${field("교수가 강조한 것", textArea("emphasis", m.emphasis, "예: 백석의 방언 사용은 꼭 나온다고 함. 안 나오는 범위가 있으면 같이 적어 주십시오.", 3))}
     </section>
 
     <section class="card">
@@ -83,7 +60,7 @@ export function renderMaterials(root, rerender) {
     input.addEventListener("input", () => {
       project.meta[input.dataset.meta] = input.value;
       saveSoon();
-      if (input.dataset.meta === "subject" || input.dataset.meta === "exam_date") {
+      if (input.dataset.meta === "subject") {
         document.dispatchEvent(new CustomEvent("examnote:header"));
       }
     });
@@ -102,8 +79,7 @@ export function renderMaterials(root, rerender) {
     }));
     button.addEventListener("drop", (e) => uploadMany(root, rerender, [...e.dataTransfer.files]));
   };
-  wireDrop("drop-pdf", "file-pdf");
-  wireDrop("drop-audio", "file-audio");
+  wireDrop("drop-files", "file-input");
 
   root.querySelectorAll("[data-file-category]").forEach((select) => {
     select.addEventListener("change", () => {

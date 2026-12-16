@@ -2,18 +2,14 @@
 const RULES = `규칙:
 - 첨부 자료와 아래 입력에 있는 내용만 쓴다. 자료에 없는 사실, 교수 발언, 작품 내용을 지어내지 않는다.
 - 근거가 되는 자료 이름과 쪽수 또는 녹음 시간을 source에 적는다. 위치를 확인할 수 없으면 "위치 확인 필요"라고 적는다.
-- 교수 강조 포인트는 가장 무겁게 반영하고, 제외 범위는 정리와 문제에서 뺀다.
+- 교수 강조 포인트는 가장 무겁게 반영한다. 강조 포인트에 제외 범위가 적혀 있으면 정리와 문제에서 뺀다.
 - 한국어로 쓴다. 번역투를 피하고 짧고 분명하게 쓴다.
 - 출력은 요구한 JSON 형식만 낸다.`;
 
 function metaBlock(project) {
   const m = project.meta || {};
   const rows = [
-    ["과목", m.subject], ["교수", m.professor], ["시험 종류", m.exam_type],
-    ["시험일", m.exam_date], ["시험 시간", m.exam_time], ["범위", m.scope],
-    ["형식", m.format], ["오픈북", m.open_book], ["목표", m.target],
-    ["하루 공부 시간", m.hours_per_day], ["교수 강조 포인트", m.emphasis],
-    ["제외 범위", m.excluded], ["내 약점", m.weakness], ["추가 메모", m.notes],
+    ["과목", m.subject], ["교수 강조 포인트", m.emphasis],
   ];
   return rows.filter(([, v]) => String(v || "").trim())
     .map(([k, v]) => `- ${k}: ${v}`).join("\n") || "- (입력 없음)";
@@ -29,7 +25,7 @@ export function promptFor(action, project, options = {}, fileName = "") {
   if (action === "summary") {
     return `대학교 시험기간 정리본을 만든다. 개념은 개념별로 나눠 정리한다.
 
-[시험 정보]
+[과목과 강조 포인트]
 ${metaBlock(project)}
 
 [첨부 자료]
@@ -54,7 +50,7 @@ ${RULES}`;
       || "- (개념 정리 없음)";
     return `대학교 시험 대비 문제은행을 만든다.
 
-[시험 정보]
+[과목과 강조 포인트]
 ${metaBlock(project)}
 
 [개념 목록]
@@ -80,7 +76,7 @@ ${RULES}`;
   if (action === "transcribe") {
     return `강의 녹음을 전사한다. 파일 이름은 ${fileName}이다.
 
-[시험 정보]
+[과목과 강조 포인트]
 ${metaBlock(project)}
 
 1. segments: time("12:34"), text, emphasis(교수가 중요하다고 하거나 반복하거나 시험을 언급하면 true), note.
@@ -93,7 +89,7 @@ ${RULES}`;
   if (action === "reshape") {
     return `이미 만든 정리본을 사용자의 지시대로 다시 구성한다.
 
-[시험 정보]
+[과목과 강조 포인트]
 ${metaBlock(project)}
 
 [지금 정리본]
@@ -119,7 +115,7 @@ ${RULES}`;
       : `서술형 채점 기준: 핵심 개념 정확도와 근거가 중심. 짧아도 핵심과 근거가 다 있으면 높게 준다.`;
     return `${isArgument ? "논술형" : "서술형"} 답안을 채점한다.
 
-[시험 정보]
+[과목과 강조 포인트]
 ${metaBlock(project)}
 
 [문제]
@@ -148,7 +144,7 @@ ${RULES}`;
       .filter((a) => a && a.correct === false).length;
     return `시험까지 남은 기간의 공부 계획을 짠다.
 
-[시험 정보]
+[과목과 강조 포인트]
 ${metaBlock(project)}
 
 [개념 목록]
@@ -157,7 +153,7 @@ ${concepts}
 - 틀린 문제 수: ${wrong}개
 - 오늘 날짜: ${options.today || ""}
 
-1. days: date, label, goal, tasks. 하루 공부 시간을 넘기지 않고,
+1. days: date, label, goal, tasks. 하루에 무리 없는 분량으로 잡고,
    중요도 상과 약한 개념을 앞에, 마지막 이틀은 문제 풀이와 오답 복습.
 2. last_day: 시험 당일 아침에 볼 것.
 3. warnings: 시간이 모자라면 버릴 것과 지킬 것.
